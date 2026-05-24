@@ -2,6 +2,8 @@
 
 Guidance for future coding agents working on Market Narrative Radar.
 
+Before choosing tools, read `SKILLS.md` in this repository. It lists the skills that fit this project and the skills that should be avoided for now.
+
 ## Product Standard
 
 Build this as a paid, evidence-first market narrative product, not as a homework dashboard or a generic chat interface.
