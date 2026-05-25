@@ -44,6 +44,7 @@ The app keeps the main screen simple:
 - coverage, freshness, and source-health status,
 - market-session and freshness-gap context,
 - snapshot-based narrative diff showing what changed since the last live source set,
+- visible source snapshot controls for clearing the browser-local diff baseline,
 - narrative shifts versus the starting corpus or the last local source snapshot,
 - source-group comparison across company, regulator, policy, research, and news text,
 - watchlist alerts with matching source evidence,
@@ -105,7 +106,7 @@ Runtime files live under `.mnr-runtime/`, which is ignored by Git. Secrets live 
 
 The local relays only allow browser calls from configured app origins by default, such as `http://127.0.0.1:8765` and `http://localhost:8765`. For hosted deployments, set `MNR_ALLOWED_ORIGINS` explicitly instead of using wildcard CORS.
 
-The browser keeps a small local history of recent public-source snapshots. That lets the next refresh compare language against a real prior source set without adding accounts, a database, or any private data upload.
+The browser keeps a small local history of recent public-source snapshots. That lets the next refresh compare language against a real prior source set without adding accounts, a database, or any private data upload. The UI shows the saved source baseline and lets the user clear it.
 
 Generated Markdown briefs and the current watchlist settings are also saved locally in the browser. They are meant for continuity during local use, not cross-device sync.
 

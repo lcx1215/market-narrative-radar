@@ -18,6 +18,7 @@ This project is a local course build with a product-shaped operating loop.
 - The generated answer separates direct evidence, interpretation, concerns, watch items, and evidence references.
 - Evidence ranking now weights official, company, and research text above broad news context, and the UI names the source-quality mix behind the answer.
 - The app compares the latest live source set with the prior browser-local source snapshot to show what changed.
+- The UI shows saved source snapshots and lets the user clear the browser-local diff baseline.
 - Markdown brief export includes coverage, freshness, source groups, watchlist hits, and evidence links.
 - Recent public-source snapshots are stored in the local browser so the next live refresh can compare against a prior source set.
 - Recent Markdown briefs and watchlist/query preferences are stored in the local browser.

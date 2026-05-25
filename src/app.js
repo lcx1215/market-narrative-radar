@@ -1785,6 +1785,53 @@ function saveSourceSnapshot(docs, meta = {}) {
   }
 }
 
+function clearSourceSnapshots() {
+  try {
+    localStorage.removeItem(SOURCE_SNAPSHOT_KEY);
+  } catch {
+    return;
+  }
+}
+
+function snapshotSourceSummary(snapshot) {
+  const sources = snapshot.sources.length
+    ? snapshot.sources
+    : [...new Set(snapshot.documents.map((doc) => doc.source_type).filter(Boolean))];
+  return sources.slice(0, 4).join(", ") || "public sources";
+}
+
+function renderSourceSnapshots() {
+  if (!$("sourceSnapshotPanel")) return;
+  const snapshots = readSourceSnapshots();
+  if (!snapshots.length) {
+    $("sourceSnapshotPanel").innerHTML = "";
+    return;
+  }
+
+  const cards = snapshots
+    .slice(0, 3)
+    .map((snapshot) => {
+      const query = displayText(snapshot.query || "Daily market source refresh");
+      const title = query.length > 72 ? `${query.slice(0, 72)}...` : query;
+      return `<article class="source-snapshot-card">
+        <span>${escapeHtml(shortSnapshotDate(snapshot.saved_at))}</span>
+        <strong>${escapeHtml(title)}</strong>
+        <small>${snapshot.documents.length} docs · ${escapeHtml(snapshotSourceSummary(snapshot))}</small>
+      </article>`;
+    })
+    .join("");
+
+  $("sourceSnapshotPanel").innerHTML = `
+    <div class="source-snapshot-head">
+      <span>Source baseline</span>
+      <strong>${snapshots.length} saved snapshot${snapshots.length === 1 ? "" : "s"}</strong>
+      <small>Used only for What changed.</small>
+      <button class="secondary" data-source-snapshot-action="clear">Clear</button>
+    </div>
+    ${cards}
+  `;
+}
+
 function readBriefHistory() {
   try {
     const parsed = JSON.parse(localStorage.getItem(BRIEF_HISTORY_KEY) || "[]");
@@ -2381,6 +2428,7 @@ function render() {
   renderCoverageSummary(docs, evidence);
   renderFreshnessGuard(docs, evidence);
   renderNarrativeDiff(docs);
+  renderSourceSnapshots();
   renderNarrativeShift(docs);
   renderSourceComparison(docs, evidence);
   renderBriefHistory();
@@ -2409,6 +2457,7 @@ async function runSelectedEngine() {
     renderCoverageSummary(docs, evidence);
     renderFreshnessGuard(docs, evidence);
     renderNarrativeDiff(docs);
+    renderSourceSnapshots();
     renderNarrativeShift(docs);
     renderSourceComparison(docs, evidence);
     renderWatchlist(docs);
@@ -2461,6 +2510,7 @@ async function runSelectedEngine() {
     renderCoverageSummary(docs, evidence);
     renderFreshnessGuard(docs, evidence);
     renderNarrativeDiff(docs);
+    renderSourceSnapshots();
     renderNarrativeShift(docs);
     renderSourceComparison(docs, evidence);
     renderWatchlist(docs);
@@ -2475,6 +2525,7 @@ async function runSelectedEngine() {
     renderCoverageSummary(docs, evidence);
     renderFreshnessGuard(docs, evidence);
     renderNarrativeDiff(docs);
+    renderSourceSnapshots();
     renderNarrativeShift(docs);
     renderSourceComparison(docs, evidence);
     renderWatchlist(docs);
@@ -2863,6 +2914,17 @@ $("briefHistory").addEventListener("click", async (event) => {
     downloadText(`market-narrative-brief-${date}.md`, brief.markdown, "text/markdown");
     showStatus("Saved brief exported.");
   }
+});
+$("sourceSnapshotPanel").addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-source-snapshot-action]");
+  if (!button) return;
+  clearSourceSnapshots();
+  baselineCorpus = [...corpus];
+  baselineMode = "sample";
+  baselineLabel = "starting corpus";
+  latestLiveDocKeys = new Set();
+  render();
+  showStatus("Source baseline cleared.");
 });
 $("exportJson").addEventListener("click", exportJson);
 $("exportCsv").addEventListener("click", exportCsv);

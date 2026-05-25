@@ -927,6 +927,58 @@ h3 {
   overflow: hidden;
 }
 
+.source-snapshot-panel {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  display: grid;
+  gap: 0;
+  grid-template-columns: 1fr repeat(3, minmax(0, 1fr));
+  margin-bottom: 16px;
+  overflow: hidden;
+}
+
+.source-snapshot-panel:empty {
+  display: none;
+}
+
+.source-snapshot-head,
+.source-snapshot-card {
+  background: rgba(7, 11, 18, 0.34);
+  display: grid;
+  gap: 8px;
+  min-height: 118px;
+  padding: 12px;
+}
+
+.source-snapshot-card {
+  border-left: 1px solid var(--line);
+}
+
+.source-snapshot-panel span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 850;
+  text-transform: uppercase;
+}
+
+.source-snapshot-panel strong {
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.source-snapshot-panel small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.source-snapshot-head button {
+  align-self: end;
+  justify-self: start;
+  padding: 9px 11px;
+}
+
 .brief-history:empty {
   display: none;
 }
@@ -1517,6 +1569,10 @@ footer {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .source-snapshot-panel {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .coverage-summary div:nth-child(odd) {
     border-left: 0;
   }
@@ -1538,6 +1594,10 @@ footer {
     border-left: 0;
   }
 
+  .source-snapshot-panel > *:nth-child(odd) {
+    border-left: 0;
+  }
+
   .coverage-summary div:nth-child(n + 3) {
     border-top: 1px solid var(--line);
   }
@@ -1556,6 +1616,10 @@ footer {
   }
 
   .brief-history > *:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+
+  .source-snapshot-panel > *:nth-child(n + 3) {
     border-top: 1px solid var(--line);
   }
 
@@ -1645,6 +1709,10 @@ footer {
     grid-template-columns: 1fr;
   }
 
+  .source-snapshot-panel {
+    grid-template-columns: 1fr;
+  }
+
   .coverage-summary div,
   .coverage-summary div:nth-child(n) {
     border-left: 0;
@@ -1672,6 +1740,11 @@ footer {
     border-left: 0;
   }
 
+  .source-snapshot-panel > *,
+  .source-snapshot-panel > *:nth-child(n) {
+    border-left: 0;
+  }
+
   .coverage-summary div + div {
     border-top: 1px solid var(--line);
   }
@@ -1690,6 +1763,10 @@ footer {
   }
 
   .brief-history > * + * {
+    border-top: 1px solid var(--line);
+  }
+
+  .source-snapshot-panel > * + * {
     border-top: 1px solid var(--line);
   }
 
