@@ -7,7 +7,6 @@ const THEMES = {
     "gpu",
     "data center",
     "compute",
-    "technology",
     "nvidia",
   ],
   "Rates & inflation": [
@@ -544,6 +543,47 @@ function splitSentences(text) {
     .filter((sentence) => sentence.length > 80 && sentence.length < 520);
 }
 
+function isUsableEvidenceSentence(sentence = "") {
+  const text = sentence.trim();
+  const lower = text.toLowerCase();
+  if (!text || hasOldYearMention(text)) return false;
+  if (/^(thank you|thanks|good morning|good afternoon|good evening|hello|welcome)\b/.test(lower)) return false;
+  if (/\b(it is an honor|i am pleased|i'm pleased|pleased to be|great to be|joining us today)\b/.test(lower)) {
+    return false;
+  }
+  if (/\b(click here|read more|subscribe|all rights reserved|cookie|privacy policy)\b/.test(lower)) return false;
+  const signalTerms = [
+    "ai",
+    "antitrust",
+    "benchmark",
+    "capital",
+    "chip",
+    "competition",
+    "compliance",
+    "cost",
+    "credit",
+    "demand",
+    "enforcement",
+    "federal",
+    "financial",
+    "growth",
+    "inflation",
+    "investment",
+    "market",
+    "policy",
+    "price",
+    "pricing",
+    "rate",
+    "regulation",
+    "risk",
+    "semiconductor",
+    "supply",
+    "tariff",
+    "trade",
+  ];
+  return signalTerms.some((term) => lower.includes(term));
+}
+
 function hasOldYearMention(text = "") {
   const minYear = new Date().getFullYear() - 1;
   return [...String(text).matchAll(/\b(19\d{2}|20\d{2})\b/g)].some((match) => Number(match[1]) < minYear);
@@ -590,7 +630,7 @@ function retrieveEvidence(docs, question = "") {
   const rows = [];
   for (const doc of sourceDocs) {
     const [theme, themeScore] = dominantTheme(doc);
-    const sentences = splitSentences(doc.text).filter((sentence) => !hasOldYearMention(sentence)).slice(0, 12);
+    const sentences = splitSentences(doc.text).filter(isUsableEvidenceSentence).slice(0, 12);
     for (const sentence of sentences) {
       const tokens = tokenize(sentence);
       const overlap = tokens.reduce((sum, token) => sum + (qTokens.has(token) ? 1 : 0), 0);
@@ -628,7 +668,17 @@ function retrieveEvidence(docs, question = "") {
     if (!selected.includes(row)) selected.push(row);
   }
 
-  return selected;
+  return orderEvidenceForAnswer(selected);
+}
+
+function orderEvidenceForAnswer(evidence) {
+  const themeOrder = rankedEvidenceThemes(evidence).map((row) => row.theme);
+  const order = new Map(themeOrder.map((theme, index) => [theme, index]));
+  return [...evidence].sort(
+    (a, b) =>
+      (order.get(a.theme) ?? 99) - (order.get(b.theme) ?? 99) ||
+      (b.score || 0) - (a.score || 0),
+  );
 }
 
 function sourceRole(sourceType = "") {
@@ -928,17 +978,34 @@ function normalizeList(value) {
 }
 
 function evidenceFallbackRead(evidence, plan) {
-  const themes = [...new Set(evidence.map((item) => item.theme).filter(Boolean))].slice(0, 3);
-  const sources = [...new Set(evidence.map((item) => item.doc.source_type).filter(Boolean))].slice(0, 3);
-  const first = evidence[0];
-  if (first) {
-    return `The clearest current read is ${first.theme}: ${first.doc.source_type || "a public source"} on ${
-      first.doc.date || "an unknown date"
-    } carries the strongest passage, with corroboration checked across ${sources.join(", ") || "the current sources"}.`;
+  const ranked = rankedEvidenceThemes(evidence);
+  const lead = ranked[0];
+  if (lead) {
+    const breadth = lead.sourceTypes.length;
+    const date = isoDateFromTime(parsedDocTime(lead.example.doc)) || lead.example.doc.date || "an unknown date";
+    if (lead.count >= 3 || breadth >= 2) {
+      return `The strongest repeated thread is ${lead.theme}: ${lead.count} retrieved passages across ${breadth} source group(s), led by ${lead.example.doc.source_type || "a public source"} on ${date}.`;
+    }
+    return `The source set is mixed; the clearest single thread is ${lead.theme}, led by ${lead.example.doc.source_type || "a public source"} on ${date}, but it needs more cross-source repetition before becoming a strong read.`;
   }
-  return `The current evidence is led by ${themes.join(", ") || "the retrieved themes"} across ${
-    sources.join(", ") || "the current public sources"
-  }. Treat this as a read of public market language, not a forecast.`;
+  return "The current sources do not provide enough usable evidence for a strong narrative read.";
+}
+
+function rankedEvidenceThemes(evidence) {
+  const byTheme = new Map();
+  evidence.forEach((item) => {
+    const theme = item.theme || "Unclassified";
+    if (!byTheme.has(theme)) {
+      byTheme.set(theme, { theme, count: 0, sourceTypes: new Set(), example: item });
+    }
+    const row = byTheme.get(theme);
+    row.count += 1;
+    if (item.doc?.source_type) row.sourceTypes.add(item.doc.source_type);
+    if ((item.score || 0) > (row.example.score || 0)) row.example = item;
+  });
+  return [...byTheme.values()]
+    .map((row) => ({ ...row, sourceTypes: [...row.sourceTypes] }))
+    .sort((a, b) => b.count - a.count || b.sourceTypes.length - a.sourceTypes.length || (b.example.score || 0) - (a.example.score || 0));
 }
 
 function evidenceSourceLine(item) {
@@ -951,7 +1018,7 @@ function evidenceDateRange(evidence) {
   const dates = evidence
     .map((item) => parsedDocTime(item.doc || item))
     .filter(Boolean)
-    .sort();
+    .sort((a, b) => a - b);
   if (!dates.length) return "No dates";
   const first = isoDateFromTime(dates[0]);
   const last = isoDateFromTime(dates[dates.length - 1]);
@@ -1145,9 +1212,10 @@ function createLocalAnalystJson(docs, evidence) {
 
   const topSources = [...sourceCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
   const topThemes = [...themeCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const rankedThemes = rankedEvidenceThemes(evidence);
+  const leadTheme = rankedThemes[0] || null;
   const riskFlags = [];
   const hedgingLanguage = [];
-  const leadEvidence = evidence[0] || null;
 
   evidence.forEach((item, index) => {
     const sentence = item.sentence || "";
@@ -1171,11 +1239,11 @@ function createLocalAnalystJson(docs, evidence) {
   return {
     question_intent: plan.intent,
     analysis_plan: plan,
-    executive_read: leadEvidence
-      ? `The strongest current read is ${leadEvidence.theme}: ${leadEvidence.doc.source_type || "a public source"} on ${
-          leadEvidence.doc.date || "an unknown date"
-        } gives the clearest passage, while confidence depends on repetition across ${
-          topSources.map(([source]) => source).join(", ") || "other source groups"
+    executive_read: leadTheme
+      ? `The strongest repeated thread is ${leadTheme.theme}: ${leadTheme.count} retrieved passages across ${
+          leadTheme.sourceTypes.length
+        } source group(s), led by ${leadTheme.example.doc.source_type || "a public source"} on ${
+          isoDateFromTime(parsedDocTime(leadTheme.example.doc)) || leadTheme.example.doc.date || "an unknown date"
         }.`
       : "The current sources do not provide enough evidence for a strong narrative read.",
     explicit_claims: evidence.slice(0, 6).map((item, index) => ({
@@ -1265,7 +1333,7 @@ function createLocalAnalystJson(docs, evidence) {
   };
 }
 
-function renderAnalystOutput(analysis) {
+function renderAnalystOutput(analysis, evidenceForOutput = activeEvidence) {
   if (!analysis || typeof analysis !== "object") {
     $("analystOutput").innerHTML = "";
     return;
@@ -1339,7 +1407,7 @@ function renderAnalystOutput(analysis) {
     <p><strong>Answer:</strong> ${escapeHtml(displayText(analysis.executive_read || "The brief is ready."))}</p>
     <p><strong>Evidence base:</strong> ${escapeHtml(plan.evidence_count || 0)} passages, ${escapeHtml(
       sourceCount || "several",
-    )} source groups, ${escapeHtml(evidenceDateRange(activeEvidence))}. ${escapeHtml(confidenceReason)}</p>
+    )} source groups, ${escapeHtml(evidenceDateRange(evidenceForOutput))}. ${escapeHtml(confidenceReason)}</p>
     <p><strong>Boundary:</strong> Public-language read only. No price forecast, trade call, or portfolio instruction.</p>
   `;
   $("analystOutput").innerHTML = `
@@ -2126,7 +2194,7 @@ async function runSelectedEngine() {
   $("analystOutput").innerHTML = "";
 
   const analysisController = new AbortController();
-  const analysisTimeout = window.setTimeout(() => analysisController.abort(), 22000);
+  const analysisTimeout = window.setTimeout(() => analysisController.abort(), 30000);
   try {
     const response = await fetch(LLM_RELAY_ENDPOINT, {
       method: "POST",
@@ -2156,7 +2224,7 @@ async function runSelectedEngine() {
     if (!response.ok) throw new Error(`Relay returned ${response.status}`);
     const payload = await response.json();
     if (payload.analysis) {
-      renderAnalystOutput(normalizeAnalystJson(payload.analysis, analysisPlan, evidence, sourceConflicts));
+      renderAnalystOutput(normalizeAnalystJson(payload.analysis, analysisPlan, evidence, sourceConflicts), evidence);
     } else {
       $("briefOutput").innerHTML = `<p>${escapeHtml(payload.summary || payload.text || "")}</p>`;
       $("analystOutput").innerHTML = "";
@@ -2171,7 +2239,10 @@ async function runSelectedEngine() {
     saveCurrentBrief();
     showStatus("Analysis complete.");
   } catch (error) {
-    renderAnalystOutput(normalizeAnalystJson(createLocalAnalystJson(docs, evidence), analysisPlan, evidence, sourceConflicts));
+    renderAnalystOutput(
+      normalizeAnalystJson(createLocalAnalystJson(docs, evidence), analysisPlan, evidence, sourceConflicts),
+      evidence,
+    );
     renderEvidence(evidence);
     renderCoverageSummary(docs, evidence);
     renderFreshnessGuard(docs, evidence);
@@ -2179,10 +2250,8 @@ async function runSelectedEngine() {
     renderSourceComparison(docs, evidence);
     renderWatchlist(docs);
     $("briefOutput").insertAdjacentHTML(
-      "afterbegin",
-      `<p class="engine-warning"><strong>Connection was slow:</strong> ${escapeHtml(
-        error.message,
-      )}. Showing a built-in brief.</p>`,
+      "beforeend",
+      "<p class=\"engine-warning\"><strong>Engine note:</strong> Model relay was slow, so this brief uses the built-in evidence engine.</p>",
     );
     saveCurrentBrief();
     showStatus("Brief ready with built-in analysis.");

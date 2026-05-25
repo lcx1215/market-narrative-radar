@@ -162,6 +162,15 @@ def source_line(item: dict) -> str:
     return " | ".join(part for part in parts if part)
 
 
+def short_date(value: str) -> str:
+    if not value:
+        return "an unknown date"
+    try:
+        return parsedate_to_datetime(value).date().isoformat()
+    except Exception:
+        return str(value)[:10]
+
+
 def direct_claim(item: dict, index: int) -> dict:
     return {
         "claim": item.get("sentence", "")[:420],
@@ -171,6 +180,49 @@ def direct_claim(item: dict, index: int) -> dict:
         "date": item.get("date", ""),
         "evidence_index": index,
     }
+
+
+def ranked_evidence_themes(evidence: list[dict]) -> list[dict]:
+    rows: dict[str, dict] = {}
+    for index, item in enumerate(evidence, start=1):
+        theme = item.get("theme") or "Unclassified"
+        row = rows.setdefault(
+            theme,
+            {
+                "theme": theme,
+                "count": 0,
+                "source_types": set(),
+                "example": item,
+                "example_index": index,
+            },
+        )
+        row["count"] += 1
+        if item.get("source_type"):
+            row["source_types"].add(item["source_type"])
+    ranked = []
+    for row in rows.values():
+        ranked.append({**row, "source_types": sorted(row["source_types"])})
+    return sorted(ranked, key=lambda row: (-row["count"], -len(row["source_types"]), row["theme"]))
+
+
+def evidence_based_read(evidence: list[dict]) -> str:
+    ranked = ranked_evidence_themes(evidence)
+    if not ranked:
+        return "The current sources do not provide enough usable evidence for a strong narrative read."
+    lead = ranked[0]
+    example = lead["example"]
+    source = example.get("source_type") or "a public source"
+    date = short_date(example.get("date", ""))
+    breadth = len(lead["source_types"])
+    if lead["count"] >= 3 or breadth >= 2:
+        return (
+            f"The strongest repeated thread is {lead['theme']}: {lead['count']} retrieved passages "
+            f"across {breadth} source group(s), led by {source} on {date}."
+        )
+    return (
+        f"The source set is mixed; the clearest single thread is {lead['theme']}, led by {source} "
+        f"on {date}, but it needs more cross-source repetition before becoming a strong read."
+    )
 
 
 def source_conflict_text(payload: dict) -> str:
@@ -374,13 +426,9 @@ def normalize_analysis(raw: dict, payload: dict) -> dict:
     if evidence and (
         not analysis.get("executive_read")
         or "public sources mostly point to" in str(analysis.get("executive_read", "")).lower()
+        or "clearest current read" in str(analysis.get("executive_read", "")).lower()
     ):
-        first = evidence[0]
-        theme = first.get("theme", "the leading theme")
-        analysis["executive_read"] = (
-            f"The clearest current read is {theme}: {first.get('source_type', 'a public source')} "
-            f"on {first.get('date', 'an unknown date')} supplies the strongest passage, while confidence depends on whether other source groups repeat it."
-        )
+        analysis["executive_read"] = evidence_based_read(evidence)
     return analysis
 
 
@@ -460,10 +508,7 @@ def local_analyst(payload: dict) -> dict:
     return {
         "question_intent": plan["intent"],
         "analysis_plan": plan,
-        "executive_read": (
-            f"The strongest current read is {', '.join(top_themes) or 'no single theme'}: "
-            f"{top_sources[0] if top_sources else 'the current sources'} carries the clearest evidence, while the conclusion remains a public-language read rather than a forecast."
-        ),
+        "executive_read": evidence_based_read(evidence),
         "explicit_claims": explicit,
         "implicit_signals": [
             {
