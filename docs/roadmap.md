@@ -9,16 +9,17 @@ Market Narrative Radar is structured so the static app can grow into a hosted re
 - Optional LLM relay with server-side provider keys.
 - Built-in local fallback when provider calls fail.
 - Coverage, freshness, market-session, and source-health summaries.
-- Narrative-shift comparison against the starting corpus.
+- Narrative-shift comparison against the starting corpus or the latest local source snapshot.
 - Source-group comparison across company, regulator, policy, research, and news text.
 - Watchlist evidence cards with source, date, and representative passage.
 - Markdown brief export.
 - Local relay CORS allowlist through `MNR_ALLOWED_ORIGINS`.
+- Browser-local source snapshot history for recent live-source baselines.
 
 ## Next Narrow Product Layers
 
-- Persist source snapshots so narrative shift can compare today against a known prior date, not only the starting corpus.
 - Store exported briefs and watchlist settings locally before adding accounts.
+- Add source-snapshot review and clear controls.
 - Add a scheduled ingestion worker for public sources.
 - Store source health checks with timestamps.
 - Add a minimal hosted backend plan with relay authentication and cache persistence.

@@ -233,6 +233,9 @@ const LLM_RELAY_ENDPOINT = "http://127.0.0.1:8787/api/analyze";
 const LLM_HEALTH_ENDPOINT = "http://127.0.0.1:8787/api/health";
 const DATA_RELAY_ENDPOINT = "http://127.0.0.1:8790/api/live-sources";
 const DATA_REFRESH_TIMEOUT_MS = 50000;
+const SOURCE_SNAPSHOT_KEY = "marketNarrativeRadarSourceSnapshotsV1";
+const MAX_SOURCE_SNAPSHOTS = 5;
+const MAX_SNAPSHOT_DOCUMENTS = 80;
 const ANALYSIS_CONTRACT = {
   pipeline: [
     "classify_question",
@@ -281,6 +284,9 @@ const ALLOWED_INTENTS = new Set([
 
 let corpus = [];
 let baselineCorpus = [];
+let baselineMode = "sample";
+let baselineLabel = "starting corpus";
+let latestLiveDocKeys = new Set();
 let activeEvidence = [];
 let latestLiveHealth = [];
 let latestSourceStatus = "Demo corpus";
@@ -1486,6 +1492,89 @@ function docKey(doc) {
   return doc.id || doc.source_url || `${doc.title || ""}-${doc.date || ""}`;
 }
 
+function compactSnapshotDoc(doc) {
+  return {
+    id: doc.id || "",
+    date: doc.date || "",
+    source_type: doc.source_type || "Public source",
+    speaker: doc.speaker || "",
+    organization: doc.organization || "",
+    party: doc.party || "",
+    ticker: doc.ticker || "",
+    title: doc.title || "",
+    source_url: doc.source_url || "",
+    text: doc.text || "",
+  };
+}
+
+function snapshotSignature(docs) {
+  return docs.map(docKey).sort().join("|");
+}
+
+function readSourceSnapshots() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(SOURCE_SNAPSHOT_KEY) || "[]");
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((snapshot) => Array.isArray(snapshot.documents) && snapshot.documents.length)
+      .map((snapshot) => ({
+        saved_at: snapshot.saved_at || "",
+        query: snapshot.query || "",
+        sources: Array.isArray(snapshot.sources) ? snapshot.sources : [],
+        documents: snapshot.documents.map(compactSnapshotDoc).filter((doc) => doc.title || doc.text || doc.source_url),
+      }))
+      .filter((snapshot) => snapshot.documents.length);
+  } catch {
+    return [];
+  }
+}
+
+function shortSnapshotDate(value) {
+  if (!value) return "saved earlier";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return "saved earlier";
+  return parsed.toISOString().slice(0, 10);
+}
+
+function useLatestSourceSnapshotBaseline(fallbackDocs = corpus) {
+  const [snapshot] = readSourceSnapshots();
+  if (snapshot?.documents?.length) {
+    baselineCorpus = snapshot.documents;
+    baselineMode = "snapshot";
+    baselineLabel = `prior live snapshot (${shortSnapshotDate(snapshot.saved_at)})`;
+    return true;
+  }
+  baselineCorpus = [...fallbackDocs];
+  baselineMode = "sample";
+  baselineLabel = "starting corpus";
+  return false;
+}
+
+function saveSourceSnapshot(docs, meta = {}) {
+  const documents = docs
+    .map(compactSnapshotDoc)
+    .filter((doc) => doc.title || doc.text || doc.source_url)
+    .slice(0, MAX_SNAPSHOT_DOCUMENTS);
+  if (!documents.length) return;
+
+  try {
+    const nextSignature = snapshotSignature(documents);
+    const existing = readSourceSnapshots().filter((snapshot) => snapshotSignature(snapshot.documents) !== nextSignature);
+    const record = {
+      saved_at: new Date().toISOString(),
+      query: meta.query || "",
+      sources: Array.isArray(meta.sources) ? meta.sources : [],
+      documents,
+    };
+    localStorage.setItem(
+      SOURCE_SNAPSHOT_KEY,
+      JSON.stringify([record, ...existing].slice(0, MAX_SOURCE_SNAPSHOTS)),
+    );
+  } catch {
+    // Source snapshots are a convenience layer; the app still works without localStorage.
+  }
+}
+
 function scoreShareByTheme(docs) {
   const summary = summarizeCorpus(docs);
   const total = summary.themeScores.reduce((sum, [, value]) => sum + value, 0) || 1;
@@ -1514,7 +1603,11 @@ function renderNarrativeShift(docs) {
   if (!$("narrativeShift")) return;
   const baselineDocs = filteredDocsFrom(baselineCorpus);
   const baselineKeys = new Set(baselineCorpus.map(docKey));
-  const newDocs = docs.filter((doc) => !baselineKeys.has(docKey(doc)));
+  const candidates =
+    baselineMode === "snapshot" && latestLiveDocKeys.size
+      ? docs.filter((doc) => latestLiveDocKeys.has(docKey(doc)))
+      : docs;
+  const newDocs = candidates.filter((doc) => !baselineKeys.has(docKey(doc)));
   const comparisonDocs = newDocs.length ? newDocs : [];
 
   if (!baselineDocs.length) {
@@ -1527,7 +1620,7 @@ function renderNarrativeShift(docs) {
       <div>
         <span>Narrative shift</span>
         <strong>Baseline ready</strong>
-        <small>Refresh sources or import text to compare new language.</small>
+        <small>Current baseline: ${escapeHtml(baselineLabel)}.</small>
       </div>
     `;
     return;
@@ -1556,7 +1649,7 @@ function renderNarrativeShift(docs) {
   $("narrativeShift").innerHTML = `
     <div class="shift-head">
       <span>Narrative shift</span>
-      <strong>${comparisonDocs.length} new documents vs baseline</strong>
+      <strong>${comparisonDocs.length} new documents vs ${escapeHtml(baselineLabel)}</strong>
       <small>${escapeHtml(sources.join(", ") || "New source mix")}</small>
     </div>
     <div>
@@ -1919,6 +2012,9 @@ async function loadSampleCorpus() {
   const response = await fetch("data/corpus.json");
   corpus = await response.json();
   baselineCorpus = [...corpus];
+  baselineMode = "sample";
+  baselineLabel = "starting corpus";
+  latestLiveDocKeys = new Set();
   populateFilters();
   render();
 }
@@ -1937,6 +2033,9 @@ async function fetchLiveSources() {
     latestLiveHealth = payload.health || [];
     latestSourceStatus = latestLiveHealth.length ? "Live sources checked" : "Live source status unavailable";
     if (!docs.length) throw new Error("No documents returned");
+    useLatestSourceSnapshotBaseline(corpus);
+    latestLiveDocKeys = new Set(docs.map(docKey));
+    saveSourceSnapshot(docs, { query, sources: payload.sources || [] });
     corpus = [...docs, ...corpus];
     populateFilters();
     render();
@@ -1960,7 +2059,10 @@ async function refreshLiveCorpusForQuestion(question) {
     const docs = payload.documents || [];
     latestLiveHealth = payload.health || [];
     latestSourceStatus = latestLiveHealth.length ? "Live sources checked" : "Live source status unavailable";
+    useLatestSourceSnapshotBaseline(corpus);
+    latestLiveDocKeys = new Set(docs.map(docKey));
     if (docs.length) {
+      saveSourceSnapshot(docs, { query, sources: payload.sources || [] });
       const seen = new Set(corpus.map((doc) => doc.id || doc.source_url || `${doc.title}-${doc.date}`));
       const freshDocs = docs.filter((doc) => {
         const key = doc.id || doc.source_url || `${doc.title}-${doc.date}`;

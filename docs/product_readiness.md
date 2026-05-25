@@ -16,6 +16,7 @@ This project is a local course build with a product-shaped operating loop.
 - Local relays restrict browser calls through `MNR_ALLOWED_ORIGINS` instead of wildcard CORS.
 - The main brief shows coverage, evidence freshness, market-session context, narrative shifts, source-group comparison, and watchlist evidence.
 - Markdown brief export includes coverage, freshness, source groups, watchlist hits, and evidence links.
+- Recent public-source snapshots are stored in the local browser so the next live refresh can compare against a prior source set.
 
 ## Current Product Boundary
 
@@ -38,7 +39,7 @@ The strongest current use case is a repeatable daily or event-driven public-sour
 - Observability, alerts, and uptime checks.
 - Abuse prevention beyond the local rate limiter.
 - Hosted relay authentication and origin policy.
-- Durable saved watchlists, source snapshots, and exported briefs.
+- Durable saved watchlists, account-level source snapshots, and exported briefs.
 - Production legal pages and stronger financial-disclaimer review.
 
 ## Instructor Demo Positioning

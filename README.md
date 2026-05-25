@@ -41,7 +41,7 @@ The app keeps the main screen simple:
 - confidence and caveats,
 - coverage, freshness, and source-health status,
 - market-session and freshness-gap context,
-- narrative shifts versus the starting corpus,
+- narrative shifts versus the starting corpus or the last local source snapshot,
 - source-group comparison across company, regulator, policy, research, and news text,
 - watchlist alerts with matching source evidence,
 - evidence passages behind the answer,
@@ -98,6 +98,8 @@ Runtime files live under `.mnr-runtime/`, which is ignored by Git. Secrets live 
 
 The local relays only allow browser calls from configured app origins by default, such as `http://127.0.0.1:8765` and `http://localhost:8765`. For hosted deployments, set `MNR_ALLOWED_ORIGINS` explicitly instead of using wildcard CORS.
 
+The browser keeps a small local history of recent public-source snapshots. That lets the next refresh compare language against a real prior source set without adding accounts, a database, or any private data upload.
+
 ## Course Fit
 
 This is a text-as-data project because the core object is a corpus, not a stock chart.
@@ -124,6 +126,7 @@ This project is deliberately modest.
 - Public sources can be slow, sparse, rate-limited, or temporarily unavailable.
 - GDELT and news results are useful for breadth, but they are weaker evidence than official filings or agency releases.
 - Live source freshness depends on the public APIs responding during the demo.
+- Local source snapshots live in the current browser only. They are useful for demos, not a substitute for hosted persistence.
 - The brief summarizes public language; it does not prove causality, market impact, or future returns.
 - The local `$1` button is a product-flow mock. Payments are not implemented.
 
