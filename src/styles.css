@@ -899,6 +899,66 @@ h3 {
   line-height: 1.35;
 }
 
+.brief-history {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  display: grid;
+  gap: 0;
+  grid-template-columns: 1fr repeat(3, minmax(0, 1fr));
+  margin-bottom: 16px;
+  overflow: hidden;
+}
+
+.brief-history:empty {
+  display: none;
+}
+
+.brief-history-head,
+.brief-history-card {
+  background: rgba(7, 11, 18, 0.34);
+  display: grid;
+  gap: 8px;
+  min-height: 132px;
+  padding: 12px;
+}
+
+.brief-history-card {
+  border-left: 1px solid var(--line);
+}
+
+.brief-history span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 850;
+  text-transform: uppercase;
+}
+
+.brief-history strong {
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.brief-history small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.brief-history-actions {
+  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.brief-history-actions button,
+.brief-history-head button {
+  align-self: end;
+  justify-self: start;
+  padding: 9px 11px;
+}
+
 .analyst-output {
   display: grid;
   gap: 12px;
@@ -1434,6 +1494,10 @@ footer {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .brief-history {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .coverage-summary div:nth-child(odd) {
     border-left: 0;
   }
@@ -1450,6 +1514,10 @@ footer {
     border-left: 0;
   }
 
+  .brief-history > *:nth-child(odd) {
+    border-left: 0;
+  }
+
   .coverage-summary div:nth-child(n + 3) {
     border-top: 1px solid var(--line);
   }
@@ -1463,6 +1531,10 @@ footer {
   }
 
   .watchlist-summary > div:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+
+  .brief-history > *:nth-child(n + 3) {
     border-top: 1px solid var(--line);
   }
 
@@ -1547,6 +1619,10 @@ footer {
     grid-template-columns: 1fr;
   }
 
+  .brief-history {
+    grid-template-columns: 1fr;
+  }
+
   .coverage-summary div,
   .coverage-summary div:nth-child(n) {
     border-left: 0;
@@ -1567,6 +1643,11 @@ footer {
     border-left: 0;
   }
 
+  .brief-history > *,
+  .brief-history > *:nth-child(n) {
+    border-left: 0;
+  }
+
   .coverage-summary div + div {
     border-top: 1px solid var(--line);
   }
@@ -1580,6 +1661,10 @@ footer {
   }
 
   .watchlist-summary > div + div {
+    border-top: 1px solid var(--line);
+  }
+
+  .brief-history > * + * {
     border-top: 1px solid var(--line);
   }
 

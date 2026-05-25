@@ -236,6 +236,9 @@ const DATA_REFRESH_TIMEOUT_MS = 50000;
 const SOURCE_SNAPSHOT_KEY = "marketNarrativeRadarSourceSnapshotsV1";
 const MAX_SOURCE_SNAPSHOTS = 5;
 const MAX_SNAPSHOT_DOCUMENTS = 80;
+const APP_PREFS_KEY = "marketNarrativeRadarPrefsV1";
+const BRIEF_HISTORY_KEY = "marketNarrativeRadarBriefHistoryV1";
+const MAX_BRIEF_HISTORY = 5;
 const ANALYSIS_CONTRACT = {
   pipeline: [
     "classify_question",
@@ -1575,6 +1578,99 @@ function saveSourceSnapshot(docs, meta = {}) {
   }
 }
 
+function readBriefHistory() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(BRIEF_HISTORY_KEY) || "[]");
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((brief) => brief && typeof brief.markdown === "string" && brief.markdown.trim())
+      .map((brief) => ({
+        id: brief.id || `brief-${Date.now()}`,
+        saved_at: brief.saved_at || "",
+        question: brief.question || "",
+        freshness: brief.freshness || "",
+        doc_count: Number(brief.doc_count || 0),
+        evidence_count: Number(brief.evidence_count || 0),
+        markdown: brief.markdown,
+      }));
+  } catch {
+    return [];
+  }
+}
+
+function saveBriefHistory(markdown) {
+  if (!markdown || !markdown.trim()) return;
+  try {
+    const docs = filteredCorpus();
+    const evidence = activeEvidence.length ? activeEvidence : retrieveEvidence(docs, $("questionBox").value);
+    const signature = markdown.slice(0, 1600);
+    const existing = readBriefHistory().filter((brief) => brief.markdown.slice(0, 1600) !== signature);
+    const record = {
+      id: `brief-${Date.now()}`,
+      saved_at: new Date().toISOString(),
+      question: $("questionBox").value,
+      freshness: freshnessLabel(evidence.length ? evidence : docs),
+      doc_count: docs.length,
+      evidence_count: evidence.length,
+      markdown,
+    };
+    localStorage.setItem(BRIEF_HISTORY_KEY, JSON.stringify([record, ...existing].slice(0, MAX_BRIEF_HISTORY)));
+  } catch {
+    // Brief history is local convenience only.
+  }
+}
+
+function clearBriefHistory() {
+  try {
+    localStorage.removeItem(BRIEF_HISTORY_KEY);
+  } catch {
+    return;
+  }
+}
+
+function renderBriefHistory() {
+  if (!$("briefHistory")) return;
+  const history = readBriefHistory();
+  if (!history.length) {
+    $("briefHistory").innerHTML = "";
+    return;
+  }
+
+  const cards = history
+    .slice(0, 3)
+    .map((brief) => {
+      const savedDate = shortSnapshotDate(brief.saved_at);
+      const question = displayText(brief.question || "Daily market brief");
+      const title = question.length > 88 ? `${question.slice(0, 88)}...` : question;
+      return `<article class="brief-history-card">
+        <span>${escapeHtml(savedDate)}</span>
+        <strong>${escapeHtml(title)}</strong>
+        <small>${brief.doc_count} docs · ${brief.evidence_count} passages · freshness ${escapeHtml(
+          brief.freshness || "No date",
+        )}</small>
+        <div class="brief-history-actions">
+          <button class="secondary" data-brief-action="copy" data-brief-id="${escapeHtml(brief.id)}">Copy</button>
+          <button class="secondary" data-brief-action="export" data-brief-id="${escapeHtml(brief.id)}">Export</button>
+        </div>
+      </article>`;
+    })
+    .join("");
+
+  $("briefHistory").innerHTML = `
+    <div class="brief-history-head">
+      <span>Recent briefs</span>
+      <strong>Saved in this browser</strong>
+      <button class="secondary" data-brief-action="clear">Clear</button>
+    </div>
+    ${cards}
+  `;
+}
+
+function saveCurrentBrief() {
+  saveBriefHistory(buildBriefMarkdown());
+  renderBriefHistory();
+}
+
 function scoreShareByTheme(docs) {
   const summary = summarizeCorpus(docs);
   const total = summary.themeScores.reduce((sum, [, value]) => sum + value, 0) || 1;
@@ -1908,6 +2004,7 @@ function render() {
   renderFreshnessGuard(docs, evidence);
   renderNarrativeShift(docs);
   renderSourceComparison(docs, evidence);
+  renderBriefHistory();
   renderBrief(docs, evidence);
   renderEvidence(evidence);
   $("lastUpdated").textContent = `Updated ${new Date().toLocaleTimeString()}`;
@@ -1935,6 +2032,7 @@ async function runSelectedEngine() {
     renderNarrativeShift(docs);
     renderSourceComparison(docs, evidence);
     renderWatchlist(docs);
+    saveCurrentBrief();
     askButton.disabled = false;
     askButton.textContent = "Pay $1 & generate";
     return;
@@ -1985,6 +2083,7 @@ async function runSelectedEngine() {
     renderNarrativeShift(docs);
     renderSourceComparison(docs, evidence);
     renderWatchlist(docs);
+    saveCurrentBrief();
     showStatus("Analysis complete.");
   } catch (error) {
     renderAnalystOutput(normalizeAnalystJson(createLocalAnalystJson(docs, evidence), analysisPlan, evidence, sourceConflicts));
@@ -2000,6 +2099,7 @@ async function runSelectedEngine() {
         error.message,
       )}. Showing a built-in brief.</p>`,
     );
+    saveCurrentBrief();
     showStatus("Brief ready with built-in analysis.");
   } finally {
     window.clearTimeout(analysisTimeout);
@@ -2088,6 +2188,14 @@ async function refreshLiveCorpusForQuestion(question) {
 
 function saveState() {
   try {
+    localStorage.setItem(
+      APP_PREFS_KEY,
+      JSON.stringify({
+        analysisMode: $("analysisMode")?.value || "standard",
+        liveQuery: $("liveQueryBox")?.value || "",
+        watchlist: $("watchlistBox")?.value || "",
+      }),
+    );
     localStorage.removeItem("marketNarrativeRadarState");
   } catch {
     // localStorage can be blocked in strict browser contexts.
@@ -2097,6 +2205,10 @@ function saveState() {
 function restoreState() {
   try {
     localStorage.removeItem("marketNarrativeRadarState");
+    const prefs = JSON.parse(localStorage.getItem(APP_PREFS_KEY) || "{}");
+    if (prefs.analysisMode && $("analysisMode")) $("analysisMode").value = prefs.analysisMode;
+    if (typeof prefs.liveQuery === "string" && $("liveQueryBox")) $("liveQueryBox").value = prefs.liveQuery;
+    if (typeof prefs.watchlist === "string" && $("watchlistBox")) $("watchlistBox").value = prefs.watchlist;
   } catch {
     return;
   }
@@ -2243,7 +2355,10 @@ ${evidenceRows || "No evidence passages available."}
 
 function exportBriefMarkdown() {
   const date = new Date().toISOString().slice(0, 10);
-  downloadText(`market-narrative-brief-${date}.md`, buildBriefMarkdown(), "text/markdown");
+  const markdown = buildBriefMarkdown();
+  saveBriefHistory(markdown);
+  renderBriefHistory();
+  downloadText(`market-narrative-brief-${date}.md`, markdown, "text/markdown");
   showStatus("Brief exported.");
 }
 
@@ -2333,9 +2448,35 @@ $("askButton").addEventListener("click", runSelectedEngine);
 $("fetchLive").addEventListener("click", fetchLiveSources);
 $("pasteButton").addEventListener("click", addPastedText);
 $("copyBrief").addEventListener("click", async () => {
-  await navigator.clipboard.writeText($("briefOutput").innerText);
+  const markdown = buildBriefMarkdown();
+  saveBriefHistory(markdown);
+  renderBriefHistory();
+  await navigator.clipboard.writeText(markdown);
+  showStatus("Brief copied.");
 });
 $("exportBrief").addEventListener("click", exportBriefMarkdown);
+$("briefHistory").addEventListener("click", async (event) => {
+  const button = event.target.closest("button[data-brief-action]");
+  if (!button) return;
+  const action = button.dataset.briefAction;
+  if (action === "clear") {
+    clearBriefHistory();
+    renderBriefHistory();
+    showStatus("Brief history cleared.");
+    return;
+  }
+  const brief = readBriefHistory().find((item) => item.id === button.dataset.briefId);
+  if (!brief) return;
+  if (action === "copy") {
+    await navigator.clipboard.writeText(brief.markdown);
+    showStatus("Saved brief copied.");
+  }
+  if (action === "export") {
+    const date = shortSnapshotDate(brief.saved_at).replace(/[^0-9-]/g, "") || new Date().toISOString().slice(0, 10);
+    downloadText(`market-narrative-brief-${date}.md`, brief.markdown, "text/markdown");
+    showStatus("Saved brief exported.");
+  }
+});
 $("exportJson").addEventListener("click", exportJson);
 $("exportCsv").addEventListener("click", exportCsv);
 $("tickerFilter").addEventListener("input", render);

@@ -44,6 +44,7 @@ The app keeps the main screen simple:
 - narrative shifts versus the starting corpus or the last local source snapshot,
 - source-group comparison across company, regulator, policy, research, and news text,
 - watchlist alerts with matching source evidence,
+- recent brief history saved in the current browser,
 - evidence passages behind the answer,
 - source links where available,
 - exportable Markdown briefs for sharing or archiving.
@@ -100,6 +101,8 @@ The local relays only allow browser calls from configured app origins by default
 
 The browser keeps a small local history of recent public-source snapshots. That lets the next refresh compare language against a real prior source set without adding accounts, a database, or any private data upload.
 
+Generated Markdown briefs and the current watchlist settings are also saved locally in the browser. They are meant for continuity during local use, not cross-device sync.
+
 ## Course Fit
 
 This is a text-as-data project because the core object is a corpus, not a stock chart.
@@ -127,6 +130,7 @@ This project is deliberately modest.
 - GDELT and news results are useful for breadth, but they are weaker evidence than official filings or agency releases.
 - Live source freshness depends on the public APIs responding during the demo.
 - Local source snapshots live in the current browser only. They are useful for demos, not a substitute for hosted persistence.
+- Recent briefs and watchlist preferences are browser-local. Clearing site data removes them.
 - The brief summarizes public language; it does not prove causality, market impact, or future returns.
 - The local `$1` button is a product-flow mock. Payments are not implemented.
 
@@ -139,7 +143,7 @@ The current local product loop is:
 3. generate an evidence-backed brief,
 4. compare narrative shifts and source groups,
 5. surface watchlist evidence,
-6. export a Markdown research note.
+6. save and export Markdown research notes.
 
 The next product work should stay narrow: persistence, scheduled refresh, hosted relay security, and a small payment or subscription flow only after the local evidence loop remains stable.
 

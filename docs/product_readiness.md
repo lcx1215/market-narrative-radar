@@ -17,6 +17,7 @@ This project is a local course build with a product-shaped operating loop.
 - The main brief shows coverage, evidence freshness, market-session context, narrative shifts, source-group comparison, and watchlist evidence.
 - Markdown brief export includes coverage, freshness, source groups, watchlist hits, and evidence links.
 - Recent public-source snapshots are stored in the local browser so the next live refresh can compare against a prior source set.
+- Recent Markdown briefs and watchlist/query preferences are stored in the local browser.
 
 ## Current Product Boundary
 
@@ -39,7 +40,7 @@ The strongest current use case is a repeatable daily or event-driven public-sour
 - Observability, alerts, and uptime checks.
 - Abuse prevention beyond the local rate limiter.
 - Hosted relay authentication and origin policy.
-- Durable saved watchlists, account-level source snapshots, and exported briefs.
+- Account-level saved watchlists, source snapshots, and exported briefs.
 - Production legal pages and stronger financial-disclaimer review.
 
 ## Instructor Demo Positioning
@@ -57,4 +58,5 @@ Show the app in this order:
 3. narrative shift,
 4. source groups,
 5. watchlist evidence,
-6. exported Markdown brief.
+6. recent brief history,
+7. exported Markdown brief.
