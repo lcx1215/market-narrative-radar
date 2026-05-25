@@ -40,6 +40,7 @@ The app keeps the main screen simple:
 - a short market-language read,
 - direct evidence separated from interpretation,
 - confidence and caveats,
+- source quality weighting, so official and primary text carry more weight than broad news context,
 - coverage, freshness, and source-health status,
 - market-session and freshness-gap context,
 - snapshot-based narrative diff showing what changed since the last live source set,
@@ -71,10 +72,11 @@ The analysis path is intentionally constrained:
 1. normalize each document into one schema,
 2. score themes and risk language with transparent dictionaries,
 3. retrieve source passages,
-4. compare source groups,
-5. compare current live sources against the last local snapshot,
-6. separate direct source claims from interpretation,
-7. render a brief with citations and confidence limits.
+4. weight passages by source role,
+5. compare source groups,
+6. compare current live sources against the last local snapshot,
+7. separate direct source claims from interpretation,
+8. render a brief with citations and confidence limits.
 
 `server/llm_relay.py` can call a private model provider when configured, but keys stay in `.env` or environment variables. The frontend never stores or displays secrets. If no provider is available, the app falls back to local evidence-based analysis.
 
@@ -146,7 +148,7 @@ The current local product loop is:
 2. show freshness and market-session limits,
 3. generate an evidence-backed brief,
 4. show what changed since the previous source snapshot,
-5. compare narrative shifts and source groups,
+5. compare narrative shifts, source groups, and source quality,
 6. surface watchlist evidence,
 7. save and export Markdown research notes.
 

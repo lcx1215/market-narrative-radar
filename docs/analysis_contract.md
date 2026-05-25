@@ -24,6 +24,7 @@ user question
 - Keep the answer inside the selected analysis route.
 - Tie every implication to source text.
 - Apply source-specific reading rules before drawing implications.
+- Weight official, company, and research text above broad news context when selecting and summarizing evidence.
 - Separate direct claims from interpretation.
 - Compare source incentives across company, regulator, policymaker, macro research, and media text.
 - Lower confidence when evidence is thin or source coverage is narrow.

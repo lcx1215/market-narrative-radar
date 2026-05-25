@@ -729,7 +729,7 @@ h3 {
 }
 
 .narrative-diff {
-  grid-template-columns: 1.2fr repeat(4, minmax(0, 1fr));
+  grid-template-columns: 1.15fr repeat(5, minmax(0, 1fr));
 }
 
 .narrative-shift {

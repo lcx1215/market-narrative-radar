@@ -1,6 +1,6 @@
 # SKILLS.md
 
-Recommended Codex skills for Market Narrative Radar.
+Recommended development skills for Market Narrative Radar.
 
 Use this file to decide which skills belong in this project workflow. Keep the app narrow: evidence-backed market narrative briefs, not trading automation, price prediction, or a large financial terminal.
 

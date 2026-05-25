@@ -634,12 +634,13 @@ function retrieveEvidence(docs, question = "") {
     for (const sentence of sentences) {
       const tokens = tokenize(sentence);
       const overlap = tokens.reduce((sum, token) => sum + (qTokens.has(token) ? 1 : 0), 0);
-      const score =
+      const baseScore =
         overlap * 2 +
         scoreTheme({ ...doc, text: sentence }, theme) +
         scoreWords({ ...doc, text: sentence }, RISK_WORDS) * 0.4 +
         themeScore * 0.25 +
         Math.min(3, Math.max(0, 14 - ((Date.now() - parsedDocTime(doc)) / 86400000))) * 0.25;
+      const score = baseScore * sourceReliabilityWeight(doc.source_type);
       rows.push({ doc, theme, sentence, score });
     }
   }
@@ -700,6 +701,58 @@ function sourceRoleLabel(role = "") {
     media: "News",
     other: "Other",
   }[role] || "Other";
+}
+
+const SOURCE_ROLE_WEIGHTS = {
+  regulator: 1.2,
+  company: 1.15,
+  macro_research: 1.1,
+  policymaker: 1,
+  media: 0.78,
+  other: 0.72,
+};
+
+function sourceReliabilityWeight(sourceType = "") {
+  return SOURCE_ROLE_WEIGHTS[sourceRole(sourceType)] || SOURCE_ROLE_WEIGHTS.other;
+}
+
+function evidenceWeight(item = {}) {
+  return sourceReliabilityWeight((item.doc || item).source_type || "");
+}
+
+function sourceQualitySummary(items = []) {
+  const roleCounts = new Map();
+  let weighted = 0;
+  let count = 0;
+  let officialCount = 0;
+  items.forEach((item) => {
+    const doc = item.doc || item || {};
+    if (!doc.source_type) return;
+    const role = sourceRole(doc.source_type);
+    count += 1;
+    weighted += sourceReliabilityWeight(doc.source_type);
+    roleCounts.set(role, (roleCounts.get(role) || 0) + 1);
+    if (["regulator", "company", "macro_research", "policymaker"].includes(role)) officialCount += 1;
+  });
+  const average = count ? weighted / count : 0;
+  const officialShare = count ? officialCount / count : 0;
+  const label = !count
+    ? "No source quality signal"
+    : officialShare >= 0.7 && average >= 1.05
+      ? "official/research-heavy"
+      : officialShare >= 0.4
+        ? "mixed public-source"
+        : "secondary-source-heavy";
+  const topRoles = [...roleCounts.entries()]
+    .sort((a, b) => b[1] - a[1] || sourceRoleLabel(a[0]).localeCompare(sourceRoleLabel(b[0])))
+    .slice(0, 3)
+    .map(([role, roleCount]) => `${sourceRoleLabel(role)} ${roleCount}`);
+  return {
+    label,
+    average,
+    officialShare,
+    topRoles,
+  };
 }
 
 function inferSourceProfile(doc = {}) {
@@ -980,11 +1033,13 @@ function normalizeList(value) {
 function evidenceFallbackRead(evidence, plan) {
   const ranked = rankedEvidenceThemes(evidence);
   const lead = ranked[0];
+  const quality = sourceQualitySummary(evidence);
   if (lead) {
     const breadth = lead.sourceTypes.length;
+    const groupLabel = breadth === 1 ? "source group" : "source groups";
     const date = isoDateFromTime(parsedDocTime(lead.example.doc)) || lead.example.doc.date || "an unknown date";
     if (lead.count >= 3 || breadth >= 2) {
-      return `The strongest repeated thread is ${lead.theme}: ${lead.count} retrieved passages across ${breadth} source group(s), led by ${lead.example.doc.source_type || "a public source"} on ${date}.`;
+      return `The strongest supported thread is ${lead.theme}: ${lead.count} retrieved passages across ${breadth} ${groupLabel}; evidence quality is ${quality.label}, led by ${lead.example.doc.source_type || "a public source"} on ${date}.`;
     }
     return `The source set is mixed; the clearest single thread is ${lead.theme}, led by ${lead.example.doc.source_type || "a public source"} on ${date}, but it needs more cross-source repetition before becoming a strong read.`;
   }
@@ -996,16 +1051,17 @@ function rankedEvidenceThemes(evidence) {
   evidence.forEach((item) => {
     const theme = item.theme || "Unclassified";
     if (!byTheme.has(theme)) {
-      byTheme.set(theme, { theme, count: 0, sourceTypes: new Set(), example: item });
+      byTheme.set(theme, { theme, count: 0, weighted: 0, sourceTypes: new Set(), example: item });
     }
     const row = byTheme.get(theme);
     row.count += 1;
+    row.weighted += evidenceWeight(item);
     if (item.doc?.source_type) row.sourceTypes.add(item.doc.source_type);
     if ((item.score || 0) > (row.example.score || 0)) row.example = item;
   });
   return [...byTheme.values()]
-    .map((row) => ({ ...row, sourceTypes: [...row.sourceTypes] }))
-    .sort((a, b) => b.count - a.count || b.sourceTypes.length - a.sourceTypes.length || (b.example.score || 0) - (a.example.score || 0));
+    .map((row) => ({ ...row, weighted: Number(row.weighted.toFixed(2)), sourceTypes: [...row.sourceTypes] }))
+    .sort((a, b) => b.weighted - a.weighted || b.count - a.count || b.sourceTypes.length - a.sourceTypes.length || (b.example.score || 0) - (a.example.score || 0));
 }
 
 function evidenceSourceLine(item) {
@@ -1212,8 +1268,7 @@ function createLocalAnalystJson(docs, evidence) {
 
   const topSources = [...sourceCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
   const topThemes = [...themeCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
-  const rankedThemes = rankedEvidenceThemes(evidence);
-  const leadTheme = rankedThemes[0] || null;
+  const sourceQuality = sourceQualitySummary(evidence);
   const riskFlags = [];
   const hedgingLanguage = [];
 
@@ -1239,13 +1294,7 @@ function createLocalAnalystJson(docs, evidence) {
   return {
     question_intent: plan.intent,
     analysis_plan: plan,
-    executive_read: leadTheme
-      ? `The strongest repeated thread is ${leadTheme.theme}: ${leadTheme.count} retrieved passages across ${
-          leadTheme.sourceTypes.length
-        } source group(s), led by ${leadTheme.example.doc.source_type || "a public source"} on ${
-          isoDateFromTime(parsedDocTime(leadTheme.example.doc)) || leadTheme.example.doc.date || "an unknown date"
-        }.`
-      : "The current sources do not provide enough evidence for a strong narrative read.",
+    executive_read: evidenceFallbackRead(evidence, plan),
     explicit_claims: evidence.slice(0, 6).map((item, index) => ({
       claim: item.sentence.slice(0, 420),
       source: evidenceSourceLine(item),
@@ -1307,7 +1356,8 @@ function createLocalAnalystJson(docs, evidence) {
     source_reliability: topSources.map(([source, count]) => ({
       source_group: source,
       evidence_count: count,
-      reliability_note: "Primary and official sources are stronger for attribution, but still need incentive-aware interpretation.",
+      source_quality: sourceQuality.label,
+      reliability_note: "Primary and official sources are stronger for attribution; news and commentary are useful context but weaker evidence.",
     })),
     market_relevance: [
       {
@@ -1320,8 +1370,8 @@ function createLocalAnalystJson(docs, evidence) {
       },
     ],
     confidence: {
-      level: evidence.length >= 8 && topSources.length >= 3 ? "medium" : "low",
-      reason: `Based on ${evidence.length} retrieved passages, ${topSources.length} source groups, ${sourceConflicts.length} source conflict signals, and transparent local NLP rules.`,
+      level: evidence.length >= 8 && topSources.length >= 3 && sourceQuality.average >= 0.95 ? "medium" : "low",
+      reason: `Based on ${evidence.length} retrieved passages, ${topSources.length} source groups, ${sourceQuality.label} source quality, ${sourceConflicts.length} source conflict signals, and transparent local NLP rules.`,
     },
     evidence_citations: evidence.slice(0, 8).map((item, index) => ({
       evidence_index: index + 1,
@@ -1394,6 +1444,10 @@ function renderAnalystOutput(analysis, evidenceForOutput = activeEvidence) {
   const watchCount = Array.isArray(analysis.watch_items) ? analysis.watch_items.length : 0;
   const plan = analysis.analysis_plan || {};
   const sourceCount = plan.source_count || 0;
+  const sourceQuality = sourceQualitySummary(evidenceForOutput);
+  const sourceQualityText = sourceQuality.topRoles.length
+    ? `${sourceQuality.label}; ${sourceQuality.topRoles.join(", ")}`
+    : sourceQuality.label;
   const confidenceText = analysis.confidence?.level || "limited";
   const rawConfidenceReason = displayText(analysis.confidence?.reason || "");
   const confidenceReason = /model did not return|relay lowered|app lowered/i.test(rawConfidenceReason)
@@ -1407,7 +1461,7 @@ function renderAnalystOutput(analysis, evidenceForOutput = activeEvidence) {
     <p><strong>Answer:</strong> ${escapeHtml(displayText(analysis.executive_read || "The brief is ready."))}</p>
     <p><strong>Evidence base:</strong> ${escapeHtml(plan.evidence_count || 0)} passages, ${escapeHtml(
       sourceCount || "several",
-    )} source groups, ${escapeHtml(evidenceDateRange(evidenceForOutput))}. ${escapeHtml(confidenceReason)}</p>
+    )} source groups, ${escapeHtml(evidenceDateRange(evidenceForOutput))}. Source quality: ${escapeHtml(sourceQualityText)}. ${escapeHtml(confidenceReason)}</p>
     <p><strong>Boundary:</strong> Public-language read only. No price forecast, trade call, or portfolio instruction.</p>
   `;
   $("analystOutput").innerHTML = `
@@ -1938,6 +1992,8 @@ function computeNarrativeDiff(docs) {
       newTerms: [],
       risingTerms: [],
       sourceMoves: [],
+      sourceQuality: sourceQualitySummary(currentDocs),
+      baselineQuality: sourceQualitySummary(baselineDocs),
       evidence: [],
     };
   }
@@ -1948,6 +2004,8 @@ function computeNarrativeDiff(docs) {
   const risingThemes = themeRows.filter((row) => row.delta > 0).slice(0, 3);
   const coolingThemes = themeRows.filter((row) => row.delta < 0).slice(0, 3);
   const sourceMoves = sourceGroupDiffRows(currentDocs, baselineDocs).slice(0, 3);
+  const sourceQuality = sourceQualitySummary(currentDocs);
+  const baselineQuality = sourceQualitySummary(baselineDocs);
   const evidence = representativeDiffEvidence(currentDocs, [...risingThemes, ...newTerms, ...risingTerms]);
   return {
     ready: true,
@@ -1959,6 +2017,8 @@ function computeNarrativeDiff(docs) {
     newTerms,
     risingTerms,
     sourceMoves,
+    sourceQuality,
+    baselineQuality,
     evidence,
   };
 }
@@ -1989,6 +2049,8 @@ function renderNarrativeDiff(docs) {
   const evidenceText = evidence
     ? `${evidence.sentence.slice(0, 170)}${evidence.sentence.length > 170 ? "..." : ""}`
     : "No single passage dominated the diff.";
+  const qualityDelta = diff.sourceQuality.average - diff.baselineQuality.average;
+  const qualityText = `${diff.sourceQuality.label}${Math.abs(qualityDelta) >= 0.03 ? ` (${formatDelta(qualityDelta)})` : ""}`;
   $("narrativeDiff").innerHTML = `
     <div class="diff-head">
       <span>What changed</span>
@@ -1998,6 +2060,11 @@ function renderNarrativeDiff(docs) {
     ${renderMove("Rising themes", diff.risingThemes, "No strong theme increase.")}
     ${renderMove("New terms", diff.newTerms, "No newly visible watch terms.")}
     ${renderMove("Source shift", diff.sourceMoves, "Source mix is close to prior snapshot.")}
+    <div>
+      <span>Source quality</span>
+      <strong>${escapeHtml(qualityText)}</strong>
+      <small>${escapeHtml(diff.sourceQuality.topRoles.join(", ") || "No source quality signal.")}</small>
+    </div>
     <div>
       <span>Evidence</span>
       <strong>${escapeHtml(evidence?.doc?.source_type || "Current sources")}</strong>
