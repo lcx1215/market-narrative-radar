@@ -35,6 +35,14 @@ DEFAULT_CIKS = {
 }
 CACHE_TTL_SECONDS = int(os.environ.get("MNR_DATA_CACHE_TTL_SECONDS", "300"))
 LIVE_CACHE: dict[str, tuple[float, dict]] = {}
+DEFAULT_ALLOWED_ORIGINS = {"http://127.0.0.1:8765", "http://localhost:8765"}
+
+
+def allowed_origins() -> set[str]:
+    raw = os.environ.get("MNR_ALLOWED_ORIGINS", "")
+    if not raw:
+        return DEFAULT_ALLOWED_ORIGINS
+    return {item.strip() for item in raw.split(",") if item.strip()}
 
 
 def fetch(url: str, accept: str = "application/json,text/html,application/xml,*/*") -> str:
@@ -296,14 +304,38 @@ def collect(name: str, fn) -> tuple[list[dict], dict]:
 
 
 class Handler(BaseHTTPRequestHandler):
+    def _cors_origin(self) -> str:
+        origin = self.headers.get("Origin")
+        if not origin:
+            return "http://127.0.0.1:8765"
+        return origin if origin in allowed_origins() else ""
+
+    def _reject_disallowed_origin(self) -> bool:
+        origin = self.headers.get("Origin")
+        if origin and origin not in allowed_origins():
+            self.send_response(403)
+            self.end_headers()
+            return True
+        return False
+
+    def _send_cors_headers(self) -> None:
+        origin = self._cors_origin()
+        if origin:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+
     def do_OPTIONS(self) -> None:
+        if self._reject_disallowed_origin():
+            return
         self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self._send_cors_headers()
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
         self.end_headers()
 
     def do_GET(self) -> None:
+        if self._reject_disallowed_origin():
+            return
         parsed = urllib.parse.urlparse(self.path)
         if parsed.path not in {"/api/live-sources", "/api/health"}:
             self.send_error(404)
@@ -325,7 +357,7 @@ class Handler(BaseHTTPRequestHandler):
                 body = {**cached[1], "cached": True}
                 payload = json.dumps(body, ensure_ascii=False).encode("utf-8")
                 self.send_response(200)
-                self.send_header("Access-Control-Allow-Origin", "*")
+                self._send_cors_headers()
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(payload)))
                 self.end_headers()
@@ -360,7 +392,7 @@ class Handler(BaseHTTPRequestHandler):
             LIVE_CACHE[cache_key] = (time.time(), body)
         payload = json.dumps(body, ensure_ascii=False).encode("utf-8")
         self.send_response(200)
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self._send_cors_headers()
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(payload)))
         self.end_headers()

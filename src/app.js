@@ -232,7 +232,7 @@ const ANALYSIS_ENGINE = "auto";
 const LLM_RELAY_ENDPOINT = "http://127.0.0.1:8787/api/analyze";
 const LLM_HEALTH_ENDPOINT = "http://127.0.0.1:8787/api/health";
 const DATA_RELAY_ENDPOINT = "http://127.0.0.1:8790/api/live-sources";
-const DATA_REFRESH_TIMEOUT_MS = 32000;
+const DATA_REFRESH_TIMEOUT_MS = 50000;
 const ANALYSIS_CONTRACT = {
   pipeline: [
     "classify_question",

@@ -96,6 +96,8 @@ make clean
 
 Runtime files live under `.mnr-runtime/`, which is ignored by Git. Secrets live in `.env`, also ignored by Git.
 
+The local relays only allow browser calls from configured app origins by default, such as `http://127.0.0.1:8765` and `http://localhost:8765`. For hosted deployments, set `MNR_ALLOWED_ORIGINS` explicitly instead of using wildcard CORS.
+
 ## Course Fit
 
 This is a text-as-data project because the core object is a corpus, not a stock chart.

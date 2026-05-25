@@ -61,6 +61,7 @@ Priority order:
 - Never commit `.env`, `.mnr-runtime/`, local logs, screenshots, caches, or private keys.
 - Provider keys must stay in local environment variables or `.env`.
 - The frontend must never ask users to paste private provider keys into the main workflow.
+- Local relays must keep `MNR_ALLOWED_ORIGINS` narrow. Do not restore wildcard CORS for provider-backed endpoints.
 
 ## Validation Commands
 

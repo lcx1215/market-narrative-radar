@@ -67,6 +67,14 @@ ALLOWED_INTENTS = {
     "broad_market_narrative_scan",
 }
 REQUEST_TIMES: list[float] = []
+DEFAULT_ALLOWED_ORIGINS = {"http://127.0.0.1:8765", "http://localhost:8765"}
+
+
+def allowed_origins() -> set[str]:
+    raw = os.environ.get("MNR_ALLOWED_ORIGINS", "")
+    if not raw:
+        return DEFAULT_ALLOWED_ORIGINS
+    return {item.strip() for item in raw.split(",") if item.strip()}
 
 ANALYST_PROMPT = f"""You are a public financial and policy text analyst.
 Use only the retrieved evidence. Do not provide trading advice, price targets,
@@ -672,14 +680,38 @@ def consume_rate_limit() -> bool:
 
 
 class Handler(BaseHTTPRequestHandler):
+    def _cors_origin(self) -> str:
+        origin = self.headers.get("Origin")
+        if not origin:
+            return "http://127.0.0.1:8765"
+        return origin if origin in allowed_origins() else ""
+
+    def _reject_disallowed_origin(self) -> bool:
+        origin = self.headers.get("Origin")
+        if origin and origin not in allowed_origins():
+            self.send_response(403)
+            self.end_headers()
+            return True
+        return False
+
+    def _send_cors_headers(self) -> None:
+        origin = self._cors_origin()
+        if origin:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+
     def do_OPTIONS(self) -> None:
+        if self._reject_disallowed_origin():
+            return
         self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self._send_cors_headers()
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.end_headers()
 
     def do_GET(self) -> None:
+        if self._reject_disallowed_origin():
+            return
         if self.path != "/api/health":
             self.send_error(404)
             return
@@ -695,13 +727,15 @@ class Handler(BaseHTTPRequestHandler):
             }
         ).encode("utf-8")
         self.send_response(200)
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self._send_cors_headers()
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
     def do_POST(self) -> None:
+        if self._reject_disallowed_origin():
+            return
         if self.path != "/api/analyze":
             self.send_error(404)
             return
@@ -712,7 +746,7 @@ class Handler(BaseHTTPRequestHandler):
             if not consume_rate_limit():
                 body = json.dumps({"error": "rate_limit_exceeded", "rate_limit": rate_limit_status()}).encode("utf-8")
                 self.send_response(429)
-                self.send_header("Access-Control-Allow-Origin", "*")
+                self._send_cors_headers()
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
@@ -759,7 +793,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:
             body = json.dumps({"error": str(exc)}).encode("utf-8")
             self.send_response(500)
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self._send_cors_headers()
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()

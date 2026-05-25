@@ -38,6 +38,7 @@ Use these when moving from local demo toward a real product:
 - `security-best-practices`
   - Use before exposing the app beyond local development.
   - Check `.env`, provider keys, relay boundaries, CORS, logging, frontend secret exposure, downloaded artifacts, and GitHub-visible files.
+  - Keep `MNR_ALLOWED_ORIGINS` narrow; provider-backed relay endpoints should not use wildcard CORS.
 
 - `netlify-deploy`
   - Use when deploying the static frontend only.
