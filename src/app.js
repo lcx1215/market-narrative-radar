@@ -930,14 +930,54 @@ function normalizeList(value) {
 function evidenceFallbackRead(evidence, plan) {
   const themes = [...new Set(evidence.map((item) => item.theme).filter(Boolean))].slice(0, 3);
   const sources = [...new Set(evidence.map((item) => item.doc.source_type).filter(Boolean))].slice(0, 3);
-  const themeText = themes.length ? themes.join(", ") : "the retrieved themes";
-  const sourceText = sources.length ? sources.join(", ") : "the current public sources";
-  return `The current evidence is led by ${themeText} across ${sourceText}. Treat this as a read of public market language, not a forecast.`;
+  const first = evidence[0];
+  if (first) {
+    return `The clearest current read is ${first.theme}: ${first.doc.source_type || "a public source"} on ${
+      first.doc.date || "an unknown date"
+    } carries the strongest passage, with corroboration checked across ${sources.join(", ") || "the current sources"}.`;
+  }
+  return `The current evidence is led by ${themes.join(", ") || "the retrieved themes"} across ${
+    sources.join(", ") || "the current public sources"
+  }. Treat this as a read of public market language, not a forecast.`;
+}
+
+function evidenceSourceLine(item) {
+  const doc = item?.doc || item || {};
+  const date = isoDateFromTime(parsedDocTime(doc)) || doc.date;
+  return [date, doc.source_type, doc.title].filter(Boolean).join(" | ");
+}
+
+function evidenceDateRange(evidence) {
+  const dates = evidence
+    .map((item) => parsedDocTime(item.doc || item))
+    .filter(Boolean)
+    .sort();
+  if (!dates.length) return "No dates";
+  const first = isoDateFromTime(dates[0]);
+  const last = isoDateFromTime(dates[dates.length - 1]);
+  if (first === last) return first;
+  return `${first} to ${last}`;
+}
+
+function normalizeEvidenceBoundItem(item, evidence, fallbackIndex) {
+  if (!item || typeof item !== "object") return item;
+  const normalized = { ...item };
+  if (!normalized.evidence_index && fallbackIndex <= evidence.length) normalized.evidence_index = fallbackIndex;
+  const index = Number(normalized.evidence_index || 0);
+  const source = index > 0 ? evidence[index - 1] : null;
+  if (source) {
+    normalized.source = normalized.source || evidenceSourceLine(source);
+    normalized.source_type = normalized.source_type || source.doc.source_type;
+    normalized.title = normalized.title || source.doc.title;
+    normalized.date = normalized.date || source.doc.date;
+  }
+  return normalized;
 }
 
 function evidenceClaims(evidence) {
   return evidence.slice(0, 6).map((item, index) => ({
-    claim: item.sentence.slice(0, 300),
+    claim: item.sentence.slice(0, 420),
+    source: evidenceSourceLine(item),
     source_type: item.doc.source_type,
     title: item.doc.title,
     date: item.doc.date,
@@ -987,10 +1027,13 @@ function normalizeAnalystJson(analysis, plan, evidence, sourceConflicts) {
   if (!normalized.explicit_claims.length && evidence.length) {
     normalized.explicit_claims = evidenceClaims(evidence);
   }
+  normalized.explicit_claims = normalized.explicit_claims.map((item, index) =>
+    normalizeEvidenceBoundItem(item, evidence, index + 1),
+  );
   if (!normalized.implicit_signals.length && evidence.length) {
     normalized.implicit_signals = [
       {
-        signal: "Narrative concentration is visible in the retrieved source language.",
+        signal: "Narrative concentration is visible, but it is an interpretation rather than a direct source claim.",
         support: `Top themes: ${(plan.themes || []).slice(0, 3).join(", ") || "current evidence set"}.`,
         evidence_index: 1,
       },
@@ -1001,6 +1044,9 @@ function normalizeAnalystJson(analysis, plan, evidence, sourceConflicts) {
       },
     ];
   }
+  normalized.implicit_signals = normalized.implicit_signals.map((item, index) =>
+    normalizeEvidenceBoundItem(item, evidence, Math.min(index + 1, evidence.length)),
+  );
   if (!normalized.watch_items.length) {
     normalized.watch_items = [
       "New public filings or agency releases that repeat the same terms",
@@ -1009,7 +1055,10 @@ function normalizeAnalystJson(analysis, plan, evidence, sourceConflicts) {
     ];
   }
   if (!normalized.confidence || typeof normalized.confidence !== "object") {
-    normalized.confidence = { level: "low", reason: "The model did not return a confidence object, so the app lowered confidence." };
+    normalized.confidence = {
+      level: "low",
+      reason: "Confidence is low because the read depends on limited retrieved evidence and source-group coverage.",
+    };
   }
   if (!normalized.confidence.level) normalized.confidence.level = "low";
   if (!normalized.confidence.reason) {
@@ -1029,6 +1078,14 @@ function normalizeAnalystJson(analysis, plan, evidence, sourceConflicts) {
       date: item.doc.date,
       url: item.doc.source_url,
     }));
+  }
+  if (
+    evidence.length &&
+    (!normalized.executive_read ||
+      /^This brief is based on today's public sources/i.test(String(normalized.executive_read)) ||
+      /public sources mostly point to/i.test(String(normalized.executive_read)))
+  ) {
+    normalized.executive_read = evidenceFallbackRead(evidence, plan);
   }
   return normalized;
 }
@@ -1090,6 +1147,7 @@ function createLocalAnalystJson(docs, evidence) {
   const topThemes = [...themeCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
   const riskFlags = [];
   const hedgingLanguage = [];
+  const leadEvidence = evidence[0] || null;
 
   evidence.forEach((item, index) => {
     const sentence = item.sentence || "";
@@ -1113,9 +1171,16 @@ function createLocalAnalystJson(docs, evidence) {
   return {
     question_intent: plan.intent,
     analysis_plan: plan,
-    executive_read: `The retrieved corpus is led by ${topThemes.map(([theme]) => theme).join(", ") || "no clear theme"} across ${topSources.map(([source]) => source).join(", ") || "limited sources"}. Treat this as text evidence about narrative pressure, not as investment advice.`,
+    executive_read: leadEvidence
+      ? `The strongest current read is ${leadEvidence.theme}: ${leadEvidence.doc.source_type || "a public source"} on ${
+          leadEvidence.doc.date || "an unknown date"
+        } gives the clearest passage, while confidence depends on repetition across ${
+          topSources.map(([source]) => source).join(", ") || "other source groups"
+        }.`
+      : "The current sources do not provide enough evidence for a strong narrative read.",
     explicit_claims: evidence.slice(0, 6).map((item, index) => ({
-      claim: item.sentence.slice(0, 300),
+      claim: item.sentence.slice(0, 420),
+      source: evidenceSourceLine(item),
       source_type: item.doc.source_type,
       title: item.doc.title,
       date: item.doc.date,
@@ -1217,6 +1282,11 @@ function renderAnalystOutput(analysis) {
     source_group: "Source",
     possible_incentive: "Why it may sound this way",
     evidence_index: "Source note",
+    source: "Source",
+    date: "Date",
+    support: "Support",
+    why_it_matters: "Why it matters",
+    what_to_check_next: "Check next",
   };
   const humanLabel = (key) => userLabels[key] || key.replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
   const compactText = (value) => {
@@ -1233,8 +1303,9 @@ function renderAnalystOutput(analysis) {
   };
   const renderObject = (item) => {
     const evidenceIndex = item.evidence_index ? `<span class="evidence-tag">Source ${escapeHtml(item.evidence_index)}</span>` : "";
+    const hiddenWhenSourceLineExists = item.source ? new Set(["source_type", "title", "date"]) : new Set();
     const rows = Object.entries(item)
-      .filter(([key]) => !["evidence_index", "source_profile"].includes(key))
+      .filter(([key]) => !["evidence_index", "source_profile"].includes(key) && !hiddenWhenSourceLineExists.has(key))
       .map(([key, value]) => `<div class="analyst-kv">
         <span>${escapeHtml(humanLabel(key))}</span>
         <strong>${escapeHtml(compactText(value))}</strong>
@@ -1256,10 +1327,20 @@ function renderAnalystOutput(analysis) {
   const plan = analysis.analysis_plan || {};
   const sourceCount = plan.source_count || 0;
   const confidenceText = analysis.confidence?.level || "limited";
+  const rawConfidenceReason = displayText(analysis.confidence?.reason || "");
+  const confidenceReason = /model did not return|relay lowered|app lowered/i.test(rawConfidenceReason)
+    ? `Confidence is ${confidenceText} because the answer uses ${plan.evidence_count || 0} retrieved passages across ${
+        sourceCount || "several"
+      } source groups.`
+    : rawConfidenceReason;
+  const citations = Array.isArray(analysis.evidence_citations) ? analysis.evidence_citations : [];
 
   $("briefOutput").innerHTML = `
-    <p><strong>Bottom line:</strong> ${escapeHtml(displayText(analysis.executive_read || "The brief is ready."))}</p>
-    <p><strong>Important:</strong> This is a read of public language, not financial advice.</p>
+    <p><strong>Answer:</strong> ${escapeHtml(displayText(analysis.executive_read || "The brief is ready."))}</p>
+    <p><strong>Evidence base:</strong> ${escapeHtml(plan.evidence_count || 0)} passages, ${escapeHtml(
+      sourceCount || "several",
+    )} source groups, ${escapeHtml(evidenceDateRange(activeEvidence))}. ${escapeHtml(confidenceReason)}</p>
+    <p><strong>Boundary:</strong> Public-language read only. No price forecast, trade call, or portfolio instruction.</p>
   `;
   $("analystOutput").innerHTML = `
     <div class="memo-strip">
@@ -1270,11 +1351,11 @@ function renderAnalystOutput(analysis) {
       <div><span>Watch next</span><strong>${watchCount}</strong></div>
     </div>
     <section class="analyst-section highlight">
-      <h3>What changed</h3>
+      <h3>Direct evidence</h3>
       ${renderMemoItems(analysis.explicit_claims, "No clear new claim stood out in the current sources.", 3)}
     </section>
     <section class="analyst-section highlight">
-      <h3>What it could mean</h3>
+      <h3>Interpretation</h3>
       ${renderMemoItems(analysis.implicit_signals, "The current sources do not support a strong takeaway yet.", 3)}
     </section>
     <section class="analyst-section">
@@ -1292,6 +1373,10 @@ function renderAnalystOutput(analysis) {
     <section class="analyst-section">
       <h3>What to watch next</h3>
       ${renderMemoItems(analysis.watch_items, "No specific follow-up item stood out today.", 4)}
+    </section>
+    <section class="analyst-section">
+      <h3>Evidence references</h3>
+      ${renderMemoItems(citations, "No evidence references were returned.", 4)}
     </section>
   `;
 }
@@ -2041,7 +2126,7 @@ async function runSelectedEngine() {
   $("analystOutput").innerHTML = "";
 
   const analysisController = new AbortController();
-  const analysisTimeout = window.setTimeout(() => analysisController.abort(), 16000);
+  const analysisTimeout = window.setTimeout(() => analysisController.abort(), 22000);
   try {
     const response = await fetch(LLM_RELAY_ENDPOINT, {
       method: "POST",

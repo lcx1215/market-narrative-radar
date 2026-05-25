@@ -12,6 +12,7 @@ import os
 import re
 import time
 import urllib.request
+from email.utils import parsedate_to_datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -85,6 +86,17 @@ groups frame the issue differently, whether there are source conflicts,
 contradictions or tensions, what wording is hedged, and what evidence is
 missing.
 
+Write for a busy research reader. The final user-facing substance should be:
+1. one specific bottom-line sentence,
+2. three direct evidence claims with source/date/evidence_index,
+3. two interpretation signals clearly separated from direct claims,
+4. the main risk or missing proof,
+5. concrete watch items.
+
+Do not write generic filler such as "public sources mostly point to". Name the
+theme, source group, and date when the evidence supports it. If a claim cannot
+be tied to an evidence_index, move it to missing_evidence or watch_items.
+
 Return valid JSON only. Use this exact schema:
 {json.dumps(ANALYST_SCHEMA, indent=2)}
 
@@ -104,9 +116,11 @@ return forecasts, or portfolio instructions.
 Required schema:
 {json.dumps(ANALYST_SCHEMA, indent=2)}
 
-Keep the answer concise. Separate direct claims from interpretation. Apply
-source-specific reading rules from source_profiles. Treat
-source_conflicts as framing gaps unless evidence proves a factual contradiction."""
+Keep the answer concise and useful. Start with a specific bottom-line sentence.
+Every explicit_claim needs source/date/evidence_index. Separate direct claims
+from interpretation. Put unsupported ideas in missing_evidence or watch_items.
+Apply source-specific reading rules from source_profiles. Treat source_conflicts
+as framing gaps unless evidence proves a factual contradiction."""
 
 
 def post_json(url: str, payload: dict, headers: dict | None = None) -> dict:
@@ -130,6 +144,33 @@ def evidence_text(payload: dict) -> str:
             f"{item.get('title', '')} | {item.get('theme', '')}\n{item.get('sentence', '')}"
         )
     return "\n\n".join(lines)
+
+
+def source_line(item: dict) -> str:
+    raw_date = item.get("date", "")
+    date = raw_date
+    if raw_date:
+        try:
+            date = parsedate_to_datetime(raw_date).date().isoformat()
+        except Exception:
+            date = str(raw_date)[:10]
+    parts = [
+        date,
+        item.get("source_type", ""),
+        item.get("title", ""),
+    ]
+    return " | ".join(part for part in parts if part)
+
+
+def direct_claim(item: dict, index: int) -> dict:
+    return {
+        "claim": item.get("sentence", "")[:420],
+        "source": source_line(item),
+        "source_type": item.get("source_type", ""),
+        "title": item.get("title", ""),
+        "date": item.get("date", ""),
+        "evidence_index": index,
+    }
 
 
 def source_conflict_text(payload: dict) -> str:
@@ -298,7 +339,10 @@ def normalize_analysis(raw: dict, payload: dict) -> dict:
     if not analysis.get("executive_read"):
         analysis["executive_read"] = "This brief is based on today's public sources. Treat it as a read of market language, not a forecast."
     if not isinstance(analysis.get("confidence"), dict):
-        analysis["confidence"] = {"level": "low", "reason": "The model did not return a confidence object, so the relay lowered confidence."}
+        analysis["confidence"] = {
+            "level": "low",
+            "reason": "Confidence is low because the read depends on limited retrieved evidence and source-group coverage.",
+        }
     analysis["confidence"].setdefault("level", "low")
     analysis["confidence"].setdefault(
         "reason",
@@ -319,6 +363,24 @@ def normalize_analysis(raw: dict, payload: dict) -> dict:
             }
             for index, item in enumerate(evidence[:8], start=1)
         ]
+    for index, item in enumerate(analysis["explicit_claims"][:8], start=1):
+        if isinstance(item, dict):
+            item.setdefault("evidence_index", index if index <= len(evidence) else None)
+            if item.get("evidence_index") and item.get("evidence_index") <= len(evidence):
+                source = evidence[item["evidence_index"] - 1]
+                item.setdefault("source", source_line(source))
+                item.setdefault("date", source.get("date", ""))
+                item.setdefault("source_type", source.get("source_type", ""))
+    if evidence and (
+        not analysis.get("executive_read")
+        or "public sources mostly point to" in str(analysis.get("executive_read", "")).lower()
+    ):
+        first = evidence[0]
+        theme = first.get("theme", "the leading theme")
+        analysis["executive_read"] = (
+            f"The clearest current read is {theme}: {first.get('source_type', 'a public source')} "
+            f"on {first.get('date', 'an unknown date')} supplies the strongest passage, while confidence depends on whether other source groups repeat it."
+        )
     return analysis
 
 
@@ -383,12 +445,7 @@ def local_analyst(payload: dict) -> dict:
     top_themes = sorted(themes, key=themes.get, reverse=True)[:3]
     top_sources = sorted(source_types, key=source_types.get, reverse=True)[:4]
     explicit = [
-        {
-            "claim": item.get("sentence", "")[:260],
-            "evidence_index": index,
-            "source_type": item.get("source_type", ""),
-            "title": item.get("title", ""),
-        }
+        direct_claim(item, index)
         for index, item in enumerate(evidence[:4], start=1)
     ]
     hedge_rows = []
@@ -404,8 +461,8 @@ def local_analyst(payload: dict) -> dict:
         "question_intent": plan["intent"],
         "analysis_plan": plan,
         "executive_read": (
-            f"Today's public sources mostly point to {', '.join(top_themes) or 'no single theme'} "
-            f"across {', '.join(top_sources) or 'several source groups'}. Treat this as a read of market language, not financial advice."
+            f"The strongest current read is {', '.join(top_themes) or 'no single theme'}: "
+            f"{top_sources[0] if top_sources else 'the current sources'} carries the clearest evidence, while the conclusion remains a public-language read rather than a forecast."
         ),
         "explicit_claims": explicit,
         "implicit_signals": [

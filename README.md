@@ -38,6 +38,7 @@ The app keeps the main screen simple:
 
 - one daily brief action,
 - a short market-language read,
+- direct evidence separated from interpretation,
 - confidence and caveats,
 - coverage, freshness, and source-health status,
 - market-session and freshness-gap context,
@@ -70,7 +71,8 @@ The analysis path is intentionally constrained:
 2. score themes and risk language with transparent dictionaries,
 3. retrieve source passages,
 4. compare source groups,
-5. render a brief with citations and confidence limits.
+5. separate direct source claims from interpretation,
+6. render a brief with citations and confidence limits.
 
 `server/llm_relay.py` can call a private model provider when configured, but keys stay in `.env` or environment variables. The frontend never stores or displays secrets. If no provider is available, the app falls back to local evidence-based analysis.
 
