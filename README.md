@@ -42,6 +42,7 @@ The app keeps the main screen simple:
 - confidence and caveats,
 - coverage, freshness, and source-health status,
 - market-session and freshness-gap context,
+- snapshot-based narrative diff showing what changed since the last live source set,
 - narrative shifts versus the starting corpus or the last local source snapshot,
 - source-group comparison across company, regulator, policy, research, and news text,
 - watchlist alerts with matching source evidence,
@@ -71,8 +72,9 @@ The analysis path is intentionally constrained:
 2. score themes and risk language with transparent dictionaries,
 3. retrieve source passages,
 4. compare source groups,
-5. separate direct source claims from interpretation,
-6. render a brief with citations and confidence limits.
+5. compare current live sources against the last local snapshot,
+6. separate direct source claims from interpretation,
+7. render a brief with citations and confidence limits.
 
 `server/llm_relay.py` can call a private model provider when configured, but keys stay in `.env` or environment variables. The frontend never stores or displays secrets. If no provider is available, the app falls back to local evidence-based analysis.
 
@@ -143,9 +145,10 @@ The current local product loop is:
 1. collect public sources,
 2. show freshness and market-session limits,
 3. generate an evidence-backed brief,
-4. compare narrative shifts and source groups,
-5. surface watchlist evidence,
-6. save and export Markdown research notes.
+4. show what changed since the previous source snapshot,
+5. compare narrative shifts and source groups,
+6. surface watchlist evidence,
+7. save and export Markdown research notes.
 
 The next product work should stay narrow: persistence, scheduled refresh, hosted relay security, and a small payment or subscription flow only after the local evidence loop remains stable.
 

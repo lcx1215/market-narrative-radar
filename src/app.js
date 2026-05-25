@@ -1848,6 +1848,164 @@ function themeShiftRows(currentDocs, baselineDocs) {
     .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
 }
 
+function currentLiveDocsFrom(docs) {
+  if (!latestLiveDocKeys.size) return [];
+  const seen = new Set();
+  return docs.filter((doc) => {
+    const key = docKey(doc);
+    if (!latestLiveDocKeys.has(key) || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function diffBaselineDocs() {
+  return baselineMode === "snapshot" ? filteredDocsFrom(baselineCorpus) : [];
+}
+
+function diffTermList() {
+  const themeTerms = Object.values(THEMES).flat();
+  const watchTerms = $("watchlistBox")
+    .value.split(",")
+    .map((term) => term.trim().toLowerCase())
+    .filter(Boolean);
+  return [...new Set([...watchTerms, ...themeTerms])].filter((term) => term.length >= 3);
+}
+
+function phraseCountAcross(docs, term) {
+  return docs.reduce((sum, doc) => sum + countPhrase(`${doc.title || ""} ${doc.text || ""}`, term), 0);
+}
+
+function termDiffRows(currentDocs, baselineDocs) {
+  if (!currentDocs.length || !baselineDocs.length) return [];
+  const currentNorm = Math.max(1, currentDocs.length);
+  const baselineNorm = Math.max(1, baselineDocs.length);
+  return diffTermList()
+    .map((term) => {
+      const currentCount = phraseCountAcross(currentDocs, term);
+      const baselineCount = phraseCountAcross(baselineDocs, term);
+      return {
+        term,
+        currentCount,
+        baselineCount,
+        delta: currentCount / currentNorm - baselineCount / baselineNorm,
+      };
+    })
+    .filter((row) => row.currentCount > 0 && (row.baselineCount === 0 || Math.abs(row.delta) >= 0.12))
+    .sort((a, b) => b.delta - a.delta || b.currentCount - a.currentCount);
+}
+
+function sourceGroupDiffRows(currentDocs, baselineDocs) {
+  const roleCounts = (docs) =>
+    docs.reduce((counts, doc) => {
+      const role = sourceRole(doc.source_type);
+      counts[role] = (counts[role] || 0) + 1;
+      return counts;
+    }, {});
+  const current = roleCounts(currentDocs);
+  const baseline = roleCounts(baselineDocs);
+  const roles = [...new Set([...Object.keys(current), ...Object.keys(baseline)])];
+  return roles
+    .map((role) => ({
+      role,
+      delta: (current[role] || 0) / Math.max(1, currentDocs.length) - (baseline[role] || 0) / Math.max(1, baselineDocs.length),
+      currentCount: current[role] || 0,
+    }))
+    .filter((row) => row.currentCount && Math.abs(row.delta) >= 0.1)
+    .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+}
+
+function representativeDiffEvidence(currentDocs, rows) {
+  const terms = rows
+    .flatMap((row) => [row.term, row.theme])
+    .filter(Boolean)
+    .slice(0, 4);
+  const query = terms.join(" ") || $("questionBox").value;
+  return retrieveEvidence(currentDocs, query).slice(0, 3);
+}
+
+function computeNarrativeDiff(docs) {
+  const currentDocs = currentLiveDocsFrom(docs);
+  const baselineDocs = diffBaselineDocs();
+  if (!currentDocs.length || !baselineDocs.length) {
+    return {
+      ready: false,
+      currentDocs,
+      baselineDocs,
+      baselineLabel,
+      risingThemes: [],
+      coolingThemes: [],
+      newTerms: [],
+      risingTerms: [],
+      sourceMoves: [],
+      evidence: [],
+    };
+  }
+  const themeRows = themeShiftRows(currentDocs, baselineDocs);
+  const termRows = termDiffRows(currentDocs, baselineDocs);
+  const newTerms = termRows.filter((row) => row.baselineCount === 0).slice(0, 4);
+  const risingTerms = termRows.filter((row) => row.baselineCount > 0 && row.delta > 0).slice(0, 4);
+  const risingThemes = themeRows.filter((row) => row.delta > 0).slice(0, 3);
+  const coolingThemes = themeRows.filter((row) => row.delta < 0).slice(0, 3);
+  const sourceMoves = sourceGroupDiffRows(currentDocs, baselineDocs).slice(0, 3);
+  const evidence = representativeDiffEvidence(currentDocs, [...risingThemes, ...newTerms, ...risingTerms]);
+  return {
+    ready: true,
+    currentDocs,
+    baselineDocs,
+    baselineLabel,
+    risingThemes,
+    coolingThemes,
+    newTerms,
+    risingTerms,
+    sourceMoves,
+    evidence,
+  };
+}
+
+function renderNarrativeDiff(docs) {
+  if (!$("narrativeDiff")) return;
+  const diff = computeNarrativeDiff(docs);
+  if (!diff.ready) {
+    $("narrativeDiff").innerHTML = "";
+    return;
+  }
+  const renderMove = (label, items, fallback) => `
+    <div>
+      <span>${escapeHtml(label)}</span>
+      ${
+        items.length
+          ? `<ul>${items
+              .map((item) => {
+                const name = item.theme || item.term || sourceRoleLabel(item.role);
+                const value = item.delta ? formatDelta(item.delta) : item.currentCount ? `${item.currentCount} hits` : "new";
+                return `<li><strong>${escapeHtml(name)}</strong><span>${escapeHtml(value)}</span></li>`;
+              })
+              .join("")}</ul>`
+          : `<small>${escapeHtml(fallback)}</small>`
+      }
+    </div>`;
+  const evidence = diff.evidence[0];
+  const evidenceText = evidence
+    ? `${evidence.sentence.slice(0, 170)}${evidence.sentence.length > 170 ? "..." : ""}`
+    : "No single passage dominated the diff.";
+  $("narrativeDiff").innerHTML = `
+    <div class="diff-head">
+      <span>What changed</span>
+      <strong>${diff.currentDocs.length} live docs vs ${escapeHtml(diff.baselineLabel)}</strong>
+      <small>${escapeHtml(evidenceDateRange(diff.evidence.length ? diff.evidence : diff.currentDocs))}</small>
+    </div>
+    ${renderMove("Rising themes", diff.risingThemes, "No strong theme increase.")}
+    ${renderMove("New terms", diff.newTerms, "No newly visible watch terms.")}
+    ${renderMove("Source shift", diff.sourceMoves, "Source mix is close to prior snapshot.")}
+    <div>
+      <span>Evidence</span>
+      <strong>${escapeHtml(evidence?.doc?.source_type || "Current sources")}</strong>
+      <small>${escapeHtml(evidenceText)}</small>
+    </div>
+  `;
+}
+
 function renderNarrativeShift(docs) {
   if (!$("narrativeShift")) return;
   const baselineDocs = filteredDocsFrom(baselineCorpus);
@@ -2155,6 +2313,7 @@ function render() {
   renderWatchlist(docs);
   renderCoverageSummary(docs, evidence);
   renderFreshnessGuard(docs, evidence);
+  renderNarrativeDiff(docs);
   renderNarrativeShift(docs);
   renderSourceComparison(docs, evidence);
   renderBriefHistory();
@@ -2182,6 +2341,7 @@ async function runSelectedEngine() {
     renderEvidence(evidence);
     renderCoverageSummary(docs, evidence);
     renderFreshnessGuard(docs, evidence);
+    renderNarrativeDiff(docs);
     renderNarrativeShift(docs);
     renderSourceComparison(docs, evidence);
     renderWatchlist(docs);
@@ -2233,6 +2393,7 @@ async function runSelectedEngine() {
     renderEvidence(evidence);
     renderCoverageSummary(docs, evidence);
     renderFreshnessGuard(docs, evidence);
+    renderNarrativeDiff(docs);
     renderNarrativeShift(docs);
     renderSourceComparison(docs, evidence);
     renderWatchlist(docs);
@@ -2246,6 +2407,7 @@ async function runSelectedEngine() {
     renderEvidence(evidence);
     renderCoverageSummary(docs, evidence);
     renderFreshnessGuard(docs, evidence);
+    renderNarrativeDiff(docs);
     renderNarrativeShift(docs);
     renderSourceComparison(docs, evidence);
     renderWatchlist(docs);
@@ -2476,6 +2638,10 @@ ${blockText("coverageSummary") || "No coverage summary available."}
 ## Freshness
 
 ${blockText("freshnessGuard") || "No freshness guard available."}
+
+## What Changed
+
+${blockText("narrativeDiff") || "No prior live snapshot diff available."}
 
 ## Narrative Shift
 

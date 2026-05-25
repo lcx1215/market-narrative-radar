@@ -718,20 +718,30 @@ h3 {
   color: var(--warn);
 }
 
+.narrative-diff,
 .narrative-shift {
   border: 1px solid var(--line);
   border-radius: 8px;
   display: grid;
   gap: 0;
-  grid-template-columns: 1.25fr repeat(3, minmax(0, 1fr));
   margin-bottom: 16px;
   overflow: hidden;
 }
 
+.narrative-diff {
+  grid-template-columns: 1.2fr repeat(4, minmax(0, 1fr));
+}
+
+.narrative-shift {
+  grid-template-columns: 1.25fr repeat(3, minmax(0, 1fr));
+}
+
+.narrative-diff:empty,
 .narrative-shift:empty {
   display: none;
 }
 
+.narrative-diff > div,
 .narrative-shift > div {
   background: rgba(7, 11, 18, 0.34);
   display: grid;
@@ -740,10 +750,12 @@ h3 {
   padding: 12px;
 }
 
+.narrative-diff > div + div,
 .narrative-shift > div + div {
   border-left: 1px solid var(--line);
 }
 
+.narrative-diff span,
 .narrative-shift span {
   color: var(--muted);
   font-size: 11px;
@@ -751,18 +763,21 @@ h3 {
   text-transform: uppercase;
 }
 
+.narrative-diff strong,
 .narrative-shift strong {
   color: var(--ink);
   font-size: 13px;
   line-height: 1.35;
 }
 
+.narrative-diff small,
 .narrative-shift small {
   color: var(--muted);
   font-size: 12px;
   line-height: 1.35;
 }
 
+.narrative-diff ul,
 .narrative-shift ul {
   display: grid;
   gap: 6px;
@@ -771,6 +786,7 @@ h3 {
   padding: 0;
 }
 
+.narrative-diff li,
 .narrative-shift li {
   align-items: center;
   display: flex;
@@ -778,10 +794,12 @@ h3 {
   justify-content: space-between;
 }
 
+.narrative-diff li strong,
 .narrative-shift li strong {
   font-size: 12px;
 }
 
+.narrative-diff li span,
 .narrative-shift li span {
   color: var(--accent-3);
   font-size: 12px;
@@ -1482,6 +1500,7 @@ footer {
     border-top: 1px solid var(--line);
   }
 
+  .narrative-diff,
   .narrative-shift {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1502,6 +1521,7 @@ footer {
     border-left: 0;
   }
 
+  .narrative-diff > div:nth-child(odd),
   .narrative-shift > div:nth-child(odd) {
     border-left: 0;
   }
@@ -1522,6 +1542,7 @@ footer {
     border-top: 1px solid var(--line);
   }
 
+  .narrative-diff > div:nth-child(n + 3),
   .narrative-shift > div:nth-child(n + 3) {
     border-top: 1px solid var(--line);
   }
@@ -1607,6 +1628,7 @@ footer {
     grid-template-columns: 1fr;
   }
 
+  .narrative-diff,
   .narrative-shift {
     grid-template-columns: 1fr;
   }
@@ -1628,6 +1650,8 @@ footer {
     border-left: 0;
   }
 
+  .narrative-diff > div,
+  .narrative-diff > div:nth-child(n),
   .narrative-shift > div,
   .narrative-shift > div:nth-child(n) {
     border-left: 0;
@@ -1652,6 +1676,7 @@ footer {
     border-top: 1px solid var(--line);
   }
 
+  .narrative-diff > div + div,
   .narrative-shift > div + div {
     border-top: 1px solid var(--line);
   }

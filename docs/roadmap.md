@@ -10,6 +10,7 @@ Market Narrative Radar is structured so the static app can grow into a hosted re
 - Built-in local fallback when provider calls fail.
 - Coverage, freshness, market-session, and source-health summaries.
 - Narrative-shift comparison against the starting corpus or the latest local source snapshot.
+- Snapshot diff for rising themes, newly visible terms, source mix shifts, and supporting evidence.
 - Source-group comparison across company, regulator, policy, research, and news text.
 - Watchlist evidence cards with source, date, and representative passage.
 - Markdown brief export.
@@ -21,6 +22,7 @@ Market Narrative Radar is structured so the static app can grow into a hosted re
 
 - Add source-snapshot review and clear controls.
 - Add saved brief search or lightweight labels only if the local history starts to feel crowded.
+- Improve diff scoring with source reliability weights and term families.
 - Add a scheduled ingestion worker for public sources.
 - Store source health checks with timestamps.
 - Add a minimal hosted backend plan with relay authentication and cache persistence.

@@ -16,6 +16,7 @@ This project is a local course build with a product-shaped operating loop.
 - Local relays restrict browser calls through `MNR_ALLOWED_ORIGINS` instead of wildcard CORS.
 - The main brief shows coverage, evidence freshness, market-session context, narrative shifts, source-group comparison, and watchlist evidence.
 - The generated answer separates direct evidence, interpretation, concerns, watch items, and evidence references.
+- The app compares the latest live source set with the prior browser-local source snapshot to show what changed.
 - Markdown brief export includes coverage, freshness, source groups, watchlist hits, and evidence links.
 - Recent public-source snapshots are stored in the local browser so the next live refresh can compare against a prior source set.
 - Recent Markdown briefs and watchlist/query preferences are stored in the local browser.
@@ -56,8 +57,9 @@ Show the app in this order:
 
 1. market-session and freshness boundary,
 2. daily brief,
-3. narrative shift,
-4. source groups,
-5. watchlist evidence,
-6. recent brief history,
-7. exported Markdown brief.
+3. what changed since the prior snapshot,
+4. narrative shift,
+5. source groups,
+6. watchlist evidence,
+7. recent brief history,
+8. exported Markdown brief.
