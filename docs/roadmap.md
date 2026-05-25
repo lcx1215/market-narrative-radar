@@ -2,13 +2,27 @@
 
 Market Narrative Radar is structured so the static app can grow into a hosted research system.
 
-## Near-Term
+## Done Locally
 
-- Add a scheduled ingestion worker for SEC EDGAR, Federal Register, Federal Reserve RSS, NY Fed, FTC, DOJ Antitrust, CFTC, and GDELT.
-- Add API-key based optional connectors for Congress.gov and FRED.
+- Local app shell with one-click macOS launcher.
+- Data relay for SEC EDGAR, Federal Register, Federal Reserve RSS, NY Fed, FTC, DOJ Antitrust, CFTC, GDELT, and optional Congress.gov.
+- Optional LLM relay with server-side provider keys.
+- Built-in local fallback when provider calls fail.
+- Coverage, freshness, market-session, and source-health summaries.
+- Narrative-shift comparison against the starting corpus.
+- Source-group comparison across company, regulator, policy, research, and news text.
+- Watchlist evidence cards with source, date, and representative passage.
+- Markdown brief export.
+- Local relay CORS allowlist through `MNR_ALLOWED_ORIGINS`.
+
+## Next Narrow Product Layers
+
+- Persist source snapshots so narrative shift can compare today against a known prior date, not only the starting corpus.
+- Store exported briefs and watchlist settings locally before adding accounts.
+- Add a scheduled ingestion worker for public sources.
 - Store source health checks with timestamps.
-- Add user-defined narrative dictionaries.
-- Add saved workspaces for watchlists and ticker baskets.
+- Add a minimal hosted backend plan with relay authentication and cache persistence.
+- Add a small payment or subscription flow only after hosted source refresh is reliable.
 
 ## NLP Upgrades
 
@@ -19,12 +33,19 @@ Market Narrative Radar is structured so the static app can grow into a hosted re
 - Transcript diarization metadata for interviews and videos.
 - Small baseline language-model notebook for educational comparison.
 
-## Product Upgrades
+## Later Product Upgrades
 
-- Backend relay authentication.
-- Citation export to Markdown.
-- Evidence diff between two dates or source groups.
+- User accounts and saved workspaces.
+- Durable source snapshots and evidence diff between two dates or source groups.
 - Hosted daily brief checkout, for example a simple `$1` per generated daily brief demo unit.
 - Optional open-ended question mode for personal research use after the daily brief workflow is stable.
 - GitHub Pages demo plus optional hosted backend.
 - Test suite for ingestion workers and browser functions.
+
+## Avoid For Now
+
+- Trading recommendations or automated portfolio actions.
+- Price targets or return forecasts.
+- A broad social-media firehose.
+- A Bloomberg-like terminal layout.
+- Native mobile or desktop rewrites before the web loop is reliable.

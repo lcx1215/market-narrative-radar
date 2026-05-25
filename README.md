@@ -129,14 +129,16 @@ This project is deliberately modest.
 
 ## Product Direction
 
-The next product work should improve the app itself before cloud deployment:
+The current local product loop is:
 
-1. keep the daily brief format stable,
-2. make every claim traceable to evidence,
-3. show data coverage and source health clearly,
-4. harden narrative-shift tracking versus a prior corpus,
-5. harden source-group comparison,
-6. harden watchlists and exportable briefs.
+1. collect public sources,
+2. show freshness and market-session limits,
+3. generate an evidence-backed brief,
+4. compare narrative shifts and source groups,
+5. surface watchlist evidence,
+6. export a Markdown research note.
+
+The next product work should stay narrow: persistence, scheduled refresh, hosted relay security, and a small payment or subscription flow only after the local evidence loop remains stable.
 
 ## Project Map
 
@@ -155,3 +157,4 @@ The next product work should improve the app itself before cloud deployment:
 - `docs/data_dictionary.md`: data schema.
 - `docs/source_registry.md`: public-source registry.
 - `docs/product_readiness.md`: local readiness and hosted gaps.
+- `docs/roadmap.md`: bounded product roadmap.

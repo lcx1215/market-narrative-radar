@@ -13,6 +13,21 @@ This project is a local course build with a product-shaped operating loop.
 - Public source fetches are cached with `MNR_DATA_CACHE_TTL_SECONDS`.
 - Public source health is returned per adapter, so one failed source does not break the whole brief.
 - The UI falls back to local structured NLP if the model relay fails.
+- Local relays restrict browser calls through `MNR_ALLOWED_ORIGINS` instead of wildcard CORS.
+- The main brief shows coverage, evidence freshness, market-session context, narrative shifts, source-group comparison, and watchlist evidence.
+- Markdown brief export includes coverage, freshness, source groups, watchlist hits, and evidence links.
+
+## Current Product Boundary
+
+This is a public-text narrative product. It reads source language and evidence passages. It does not:
+
+- predict prices,
+- recommend trades,
+- automate portfolios,
+- claim causality from text alone,
+- replace a full market-news terminal.
+
+The strongest current use case is a repeatable daily or event-driven public-source read.
 
 ## What Still Belongs To A Hosted SaaS Build
 
@@ -22,8 +37,23 @@ This project is a local course build with a product-shaped operating loop.
 - Background scheduler for daily refresh.
 - Observability, alerts, and uptime checks.
 - Abuse prevention beyond the local rate limiter.
+- Hosted relay authentication and origin policy.
+- Durable saved watchlists, source snapshots, and exported briefs.
 - Production legal pages and stronger financial-disclaimer review.
 
 ## Instructor Demo Positioning
 
 For course review, this should be presented as a public text analysis app, not as investment advice. The instructor can run the app with local MiniMax credentials if `.env` is present on the demo machine, but the key is not exposed in the frontend and is not committed to Git.
+
+## Product Demo Positioning
+
+For product review, start with one question: "What changed in public market language, and which passages support that read?"
+
+Show the app in this order:
+
+1. market-session and freshness boundary,
+2. daily brief,
+3. narrative shift,
+4. source groups,
+5. watchlist evidence,
+6. exported Markdown brief.
