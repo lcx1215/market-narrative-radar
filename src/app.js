@@ -1366,6 +1366,113 @@ function freshnessLabel(items) {
   return new Date(times[0]).toISOString().slice(0, 10);
 }
 
+function latestDocTime(items) {
+  return items
+    .map((item) => parsedDocTime(item.doc || item))
+    .filter(Boolean)
+    .sort((a, b) => b - a)[0] || 0;
+}
+
+function isoDateFromTime(time) {
+  return time ? new Date(time).toISOString().slice(0, 10) : "";
+}
+
+function currentMarketIsoDate() {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+const MARKET_HOLIDAYS_2026 = {
+  "2026-01-01": "New Year's Day",
+  "2026-01-19": "Martin Luther King Jr. Day",
+  "2026-02-16": "Washington's Birthday",
+  "2026-04-03": "Good Friday",
+  "2026-05-25": "Memorial Day",
+  "2026-06-19": "Juneteenth",
+  "2026-07-03": "Independence Day observed",
+  "2026-09-07": "Labor Day",
+  "2026-11-26": "Thanksgiving Day",
+  "2026-12-25": "Christmas Day",
+};
+
+function marketSessionForToday() {
+  const now = new Date();
+  const iso = currentMarketIsoDate();
+  const day = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    weekday: "short",
+  }).format(now);
+  if (MARKET_HOLIDAYS_2026[iso]) {
+    return {
+      label: "Closed today",
+      detail: `U.S. equity markets are closed for ${MARKET_HOLIDAYS_2026[iso]}.`,
+      isClosed: true,
+    };
+  }
+  if (day === "Sat" || day === "Sun") {
+    return {
+      label: "Weekend",
+      detail: "U.S. equity markets are normally closed on weekends.",
+      isClosed: true,
+    };
+  }
+  return {
+    label: "Regular session day",
+    detail: "Use live source freshness before treating this as a same-day market-news brief.",
+    isClosed: false,
+  };
+}
+
+function renderFreshnessGuard(docs, evidence) {
+  if (!$("freshnessGuard")) return;
+  const items = evidence.length ? evidence : docs;
+  const latest = latestDocTime(items);
+  const latestIso = isoDateFromTime(latest);
+  const today = Date.parse(`${currentMarketIsoDate()}T00:00:00Z`);
+  const latestDay = latest ? Date.parse(`${latestIso}T00:00:00Z`) : 0;
+  const ageDays = latestDay ? Math.max(0, Math.round((today - latestDay) / 86400000)) : null;
+  const session = marketSessionForToday();
+  const gapLabel =
+    ageDays === null
+      ? "No dated evidence"
+      : ageDays === 0
+        ? "Same-day evidence"
+        : ageDays <= 2
+          ? `${ageDays} day freshness gap`
+          : `${ageDays} day freshness gap`;
+  const boundary =
+    ageDays === null
+      ? "This brief needs dated evidence before it can be treated as current."
+      : ageDays > 2
+        ? "Read as a public-text narrative brief, not a complete same-day market-news brief."
+        : "Fresh enough for a current public-text read; still not a trading signal.";
+  const statusClass = session.isClosed || (ageDays !== null && ageDays > 2) ? "limited" : "current";
+
+  $("freshnessGuard").innerHTML = `
+    <div class="freshness-head ${statusClass}">
+      <span>Market session</span>
+      <strong>${escapeHtml(session.label)}</strong>
+      <small>${escapeHtml(session.detail)}</small>
+    </div>
+    <div>
+      <span>Latest evidence</span>
+      <strong>${escapeHtml(latestIso || "No date")}</strong>
+      <small>${escapeHtml(gapLabel)}</small>
+    </div>
+    <div>
+      <span>Reading boundary</span>
+      <strong>${escapeHtml(ageDays !== null && ageDays <= 2 ? "Current text read" : "Limited freshness")}</strong>
+      <small>${escapeHtml(boundary)}</small>
+    </div>
+  `;
+}
+
 function representativeSentence(text = "") {
   return (
     sentences(text).find((sentence) => {
@@ -1705,6 +1812,7 @@ function render() {
   renderSourceHealth();
   renderWatchlist(docs);
   renderCoverageSummary(docs, evidence);
+  renderFreshnessGuard(docs, evidence);
   renderNarrativeShift(docs);
   renderSourceComparison(docs, evidence);
   renderBrief(docs, evidence);
@@ -1730,6 +1838,7 @@ async function runSelectedEngine() {
     renderBrief(docs, evidence);
     renderEvidence(evidence);
     renderCoverageSummary(docs, evidence);
+    renderFreshnessGuard(docs, evidence);
     renderNarrativeShift(docs);
     renderSourceComparison(docs, evidence);
     renderWatchlist(docs);
@@ -1779,6 +1888,7 @@ async function runSelectedEngine() {
     renderCitationAudit(evidence);
     renderEvidence(evidence);
     renderCoverageSummary(docs, evidence);
+    renderFreshnessGuard(docs, evidence);
     renderNarrativeShift(docs);
     renderSourceComparison(docs, evidence);
     renderWatchlist(docs);
@@ -1787,6 +1897,7 @@ async function runSelectedEngine() {
     renderAnalystOutput(normalizeAnalystJson(createLocalAnalystJson(docs, evidence), analysisPlan, evidence, sourceConflicts));
     renderEvidence(evidence);
     renderCoverageSummary(docs, evidence);
+    renderFreshnessGuard(docs, evidence);
     renderNarrativeShift(docs);
     renderSourceComparison(docs, evidence);
     renderWatchlist(docs);
@@ -1993,6 +2104,10 @@ Research boundary: This is a read of public language, not financial advice.
 ## Coverage
 
 ${blockText("coverageSummary") || "No coverage summary available."}
+
+## Freshness
+
+${blockText("freshnessGuard") || "No freshness guard available."}
 
 ## Narrative Shift
 

@@ -666,6 +666,58 @@ h3 {
   line-height: 1.35;
 }
 
+.freshness-guard {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr 1.2fr;
+  margin-bottom: 16px;
+  overflow: hidden;
+}
+
+.freshness-guard:empty {
+  display: none;
+}
+
+.freshness-guard > div {
+  background: rgba(7, 11, 18, 0.4);
+  display: grid;
+  gap: 7px;
+  min-height: 88px;
+  padding: 12px;
+}
+
+.freshness-guard > div + div {
+  border-left: 1px solid var(--line);
+}
+
+.freshness-guard span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 850;
+  text-transform: uppercase;
+}
+
+.freshness-guard strong {
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.freshness-guard small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.freshness-head.current strong {
+  color: var(--accent-3);
+}
+
+.freshness-head.limited strong {
+  color: var(--warn);
+}
+
 .narrative-shift {
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -1357,6 +1409,15 @@ footer {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .freshness-guard {
+    grid-template-columns: 1fr;
+  }
+
+  .freshness-guard > div + div {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+
   .narrative-shift {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1462,6 +1523,10 @@ footer {
   }
 
   .coverage-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .freshness-guard {
     grid-template-columns: 1fr;
   }
 

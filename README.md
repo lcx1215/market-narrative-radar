@@ -40,6 +40,7 @@ The app keeps the main screen simple:
 - a short market-language read,
 - confidence and caveats,
 - coverage, freshness, and source-health status,
+- market-session and freshness-gap context,
 - narrative shifts versus the starting corpus,
 - source-group comparison across company, regulator, policy, research, and news text,
 - watchlist alerts with matching source evidence,
