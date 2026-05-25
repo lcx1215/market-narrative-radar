@@ -48,7 +48,7 @@ The app keeps the main screen simple:
 - narrative shifts versus the starting corpus or the last local source snapshot,
 - source-group comparison across company, regulator, policy, research, and news text,
 - watchlist alerts with matching source evidence,
-- recent brief history saved in the current browser,
+- searchable recent brief history saved in the current browser,
 - evidence passages behind the answer,
 - source links where available,
 - exportable Markdown briefs for sharing or archiving.

@@ -292,6 +292,7 @@ let latestLiveDocKeys = new Set();
 let activeEvidence = [];
 let latestLiveHealth = [];
 let latestSourceStatus = "Demo corpus";
+let briefHistorySearch = "";
 
 const $ = (id) => document.getElementById(id);
 
@@ -1882,6 +1883,23 @@ function clearBriefHistory() {
   }
 }
 
+function briefHistoryMatches(brief, query) {
+  if (!query) return true;
+  const searchable = [
+    brief.question,
+    brief.freshness,
+    shortSnapshotDate(brief.saved_at),
+    brief.markdown,
+  ]
+    .join(" ")
+    .toLowerCase();
+  return query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((term) => searchable.includes(term));
+}
+
 function renderBriefHistory() {
   if (!$("briefHistory")) return;
   const history = readBriefHistory();
@@ -1889,8 +1907,10 @@ function renderBriefHistory() {
     $("briefHistory").innerHTML = "";
     return;
   }
+  const query = briefHistorySearch.trim();
+  const filteredHistory = history.filter((brief) => briefHistoryMatches(brief, query));
 
-  const cards = history
+  const cards = filteredHistory
     .slice(0, 3)
     .map((brief) => {
       const savedDate = shortSnapshotDate(brief.saved_at);
@@ -1909,19 +1929,35 @@ function renderBriefHistory() {
       </article>`;
     })
     .join("");
+  const emptyResult = query && !filteredHistory.length
+    ? `<article class="brief-history-card empty">
+        <span>No matches</span>
+        <strong>Try a source, theme, or date.</strong>
+        <small>Search checks saved brief text in this browser.</small>
+      </article>`
+    : "";
 
   $("briefHistory").innerHTML = `
     <div class="brief-history-head">
       <span>Recent briefs</span>
-      <strong>Saved in this browser</strong>
+      <strong>${filteredHistory.length} of ${history.length} saved</strong>
+      <input
+        class="brief-history-search"
+        data-brief-action="search"
+        type="search"
+        placeholder="Search saved briefs"
+        value="${escapeHtml(briefHistorySearch)}"
+        aria-label="Search saved briefs"
+      />
       <button class="secondary" data-brief-action="clear">Clear</button>
     </div>
-    ${cards}
+    ${cards || emptyResult}
   `;
 }
 
 function saveCurrentBrief() {
   saveBriefHistory(buildBriefMarkdown());
+  briefHistorySearch = "";
   renderBriefHistory();
 }
 
@@ -2899,6 +2935,7 @@ $("briefHistory").addEventListener("click", async (event) => {
   const action = button.dataset.briefAction;
   if (action === "clear") {
     clearBriefHistory();
+    briefHistorySearch = "";
     renderBriefHistory();
     showStatus("Brief history cleared.");
     return;
@@ -2913,6 +2950,17 @@ $("briefHistory").addEventListener("click", async (event) => {
     const date = shortSnapshotDate(brief.saved_at).replace(/[^0-9-]/g, "") || new Date().toISOString().slice(0, 10);
     downloadText(`market-narrative-brief-${date}.md`, brief.markdown, "text/markdown");
     showStatus("Saved brief exported.");
+  }
+});
+$("briefHistory").addEventListener("input", (event) => {
+  const input = event.target.closest("input[data-brief-action='search']");
+  if (!input) return;
+  briefHistorySearch = input.value;
+  renderBriefHistory();
+  const nextInput = $("briefHistory").querySelector("input[data-brief-action='search']");
+  if (nextInput) {
+    nextInput.focus();
+    nextInput.setSelectionRange(briefHistorySearch.length, briefHistorySearch.length);
   }
 });
 $("sourceSnapshotPanel").addEventListener("click", (event) => {

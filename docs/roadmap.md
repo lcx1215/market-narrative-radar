@@ -18,11 +18,11 @@ Market Narrative Radar is structured so the static app can grow into a hosted re
 - Local relay CORS allowlist through `MNR_ALLOWED_ORIGINS`.
 - Browser-local source snapshot history for recent live-source baselines.
 - Source-snapshot review and clear controls.
+- Searchable browser-local brief history.
 - Browser-local brief history and saved watchlist/query preferences.
 
 ## Next Narrow Product Layers
 
-- Add saved brief search or lightweight labels only if the local history starts to feel crowded.
 - Improve diff scoring with term families and named-actor continuity.
 - Add a scheduled ingestion worker for public sources.
 - Store source health checks with timestamps.

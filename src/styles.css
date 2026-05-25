@@ -1015,6 +1015,21 @@ h3 {
   line-height: 1.35;
 }
 
+.brief-history-search {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 8px;
+  color: var(--ink);
+  font: inherit;
+  min-width: 0;
+  padding: 9px 10px;
+  width: 100%;
+}
+
+.brief-history-search::placeholder {
+  color: rgba(233, 241, 248, 0.48);
+}
+
 .brief-history-actions {
   align-items: end;
   display: flex;
